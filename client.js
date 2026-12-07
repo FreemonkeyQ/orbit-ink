@@ -692,9 +692,10 @@ addEventListener('orbit-art-loaded',scheme);
 persist();showSound();shipPanel();hud();requestAnimationFrame(frame);
 let lastDesignSignature='',connectedOnce=false;
 function receiveWorld(next){
- const own=next.pilots.find(p=>p.id===net.id());if(!own)return;
- const prevState=state,hadWorld=!!world, sameFlight=hadWorld && prevState.selfId===own.id;
+ const own=next.pilots.find(p=>p.id===net.id())||next.pilots.find(p=>(p.ownerId||p.id)===net.ownerId());
  world=next;
+ if(!own){connectedOnce=true;hud();return;} // A new account with no ship yet: onboarding opens the bench.
+ const prevState=state,hadWorld=!!world, sameFlight=hadWorld && prevState.selfId===own.id;
  const newVisits=rememberVisits(next.pilots);
  if(!hadWorld && !debug)$('saved').textContent='舰队实时同步 · 航行记录保存在本机';
  const sig=JSON.stringify(own.ship);

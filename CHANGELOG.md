@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-07
+
+### Changed
+
+- **A new pilot starts with no ship.** Accounts and ships are separate now: joining creates an
+  account that carries the credential, and the first ship appears when the pilot draws one. The
+  pre-made template ship is gone, so the hangar holds only what you drew.
+  - Older saves are migrated: the credential that used to ride on the primary ship moves to an
+    account, and every existing ship — the template included — stays as that pilot's ship.
+  - Both backends implement the same model: `server.mjs` and the Durable Object.
+- **GitHub Pages forwards to the live build.** A page served by a backend carries the network
+  marker and stays where it is; a page on `github.io` without one redirects to
+  https://orbit-ink.6z4dhmjsby.workers.dev/. `?practice=1` keeps the local practice hangar.
+
+
 ## [1.4.0] - 2026-12-07
 
 ### Added
@@ -142,7 +157,8 @@ First open-source release.
   model quota by accident. `codex` and `openai` remain available.
 - `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
 
-[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.3...v1.4.0
 [1.3.3]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.1...v1.3.2

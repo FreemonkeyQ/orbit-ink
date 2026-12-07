@@ -70,6 +70,7 @@ export class World {
     this.env = env;
     this.pilots = new Map();
     this.profiles = new Map();
+    this.owners = new Map();      // A pilot account: credential and presence, no ship
     this.byToken = new Map();      // token digest -> the owner's primary vessel
     this.creations = new Map();    // ownerId:requestId -> vessel, for safe command replay
     this.streams = new Map();      // ReadableStreamDefaultController -> { compact }
@@ -103,6 +104,7 @@ export class World {
         this.record({ ...item, boostReceipts: new Map(item.boostReceipts || []) });
         if (needsTelemetry) this.changed = true;
       }
+      for (const o of stored.owners || []) this.recordOwner(o.id, o.digest);
       for (const [id, entry] of Object.entries(stored.profiles || {})) {
         try { if (this.pilots.has(id)) this.profiles.set(id, canonProfile(entry)); } catch {}
       }
@@ -120,6 +122,7 @@ export class World {
       worldTimeError: this.worldTimeError,
       pilots: rows,
       profiles: Object.fromEntries(this.profiles),
+      owners: [...this.owners.values()],
     });
   }
   // Nothing runs in a Durable Object between requests, so the world clock is carried by an
@@ -145,14 +148,22 @@ export class World {
     rules.applyAction(s, id, { type: 'design', ...Hangar.stats(ship) }, ctx);
     return rules.applyStoredPulseBonus(s, bonusKmS);
   }
+  recordOwner(id, digest) {
+    let o = this.owners.get(id);
+    if (!o) { o = { id, digest: digest || null, online: false, seen: 0, streams: 0 }; this.owners.set(id, o); }
+    else if (digest && !o.digest) o.digest = digest;
+    if (o.digest) this.byToken.set(o.digest, o);
+    return o;
+  }
   record(obj) {
     const p = { ...obj, ownerId: obj.ownerId || obj.id, boostReceipts: new Map(obj.boostReceipts || []), seen: 0, streams: 0, online: false };
     this.pilots.set(p.id, p);
-    if (p.ownerId === p.id) this.byToken.set(p.digest, p);
+    // Older saves carried the credential on the primary vessel; promote it to an account.
+    if (p.digest) this.recordOwner(p.ownerId, p.digest);
     if (p.creation) this.creations.set(p.ownerId + ':' + p.creation.requestId, p);
     return p;
   }
-  async tokenPilot(token) {
+  async tokenOwner(token) {
     return this.byToken.get(await hash(token)) || null;
   }
   sortedPilots() {
@@ -174,7 +185,7 @@ export class World {
         etaSeconds: rules.estimatedArrivalSeconds(s),
         properElapsed: s.properElapsed, simElapsed: s.simElapsed, timeScale: 1, acceleration: s.acceleration,
         speed: p.phase === 'ready' ? 0 : s.speed, elapsed: s.elapsed, boost: s.boost, energy: s.energy, cooldown: s.cooldown,
-        pulseCount: s.pulseCount, rank: i + 1, phase: p.phase, online: this.pilots.get(p.ownerId)?.online ?? false,
+        pulseCount: s.pulseCount, rank: i + 1, phase: p.phase, online: this.owners.get(p.ownerId)?.online ?? false,
         design: s.design, score: s.score, bestScore: p.bestScore, lastFlight: p.lastFlight, startedAt: p.startedAt || 0,
       };
     });
@@ -211,9 +222,9 @@ export class World {
     const increment = seconds - this.worldTimeError, next = this.worldSimElapsed + increment;
     this.worldTimeError = (next - this.worldSimElapsed) - increment;
     this.worldSimElapsed = next;
+    for (const o of this.owners.values()) if (o.online && !o.streams && now - o.seen > TIMEOUT_MS) { o.online = false; this.changed = true; }
     const finished = [];
     for (const p of this.pilots.values()) {
-      if (p.online && !p.streams && now - p.seen > TIMEOUT_MS) { p.online = false; this.changed = true; }
       if (p.phase !== 'playing') continue;
       rules.advanceRealSeconds(p.state, seconds);
       p.phase = p.state.phase;
@@ -261,27 +272,25 @@ export class World {
 
   async requestPilot(request) {
     const bearer = (request.headers.get('authorization') || '').match(/^Bearer ([A-Za-z0-9_-]{43})$/);
-    return bearer ? await this.tokenPilot(bearer[1]) : null;
+    return bearer ? await this.tokenOwner(bearer[1]) : null;
   }
 
   async join(request) {
     const value = await this.body(request);
-    let token = value.token, p;
+    let token = value.token, owner;
     if (token !== undefined && token !== null && token !== '') {
-      p = await this.tokenPilot(token);
-      if (!p) throw error(401, '身份已失效，请重新加入。');
+      owner = await this.tokenOwner(token);
+      if (!owner) throw error(401, '身份已失效，请重新加入。');
     } else {
       this.throttle('new:' + (request.headers.get('cf-connecting-ip') || 'local'), 20, 60000);
-      const ship = canonShip(value.ship ?? Hangar.defaultShip());
       token = newToken();
-      const digest = await hash(token);
-      const id = crypto.randomUUID();
-      p = this.record({ id, digest, ship, state: this.freshState(id, ship), phase: 'ready', bestScore: 0, lastFlight: null, startedAt: 0 });
+      // An account holds the credential. A ship is only created when the pilot draws one.
+      owner = this.recordOwner(crypto.randomUUID(), await hash(token));
       this.markChanged();
     }
-    this.setSeen(p);
+    this.setSeen(owner);
     await this.flush();
-    return json({ id: p.id, token, created: !value.token, world: this.snapshot() });
+    return json({ id: owner.id, token, created: !value.token, world: this.snapshot() });
   }
 
   requestKey(value, required = false) {
@@ -333,7 +342,7 @@ export class World {
 
   async action(request) {
     const match = (request.headers.get('authorization') || '').match(/^Bearer ([A-Za-z0-9_-]{43})$/);
-    const owner = match && await this.tokenPilot(match[1]);
+    const owner = match && await this.tokenOwner(match[1]);
     if (!owner) throw error(401, '请重新加入舰队。');
     this.throttle('act:' + owner.id, 72, 3000);
     const value = await this.body(request);
@@ -353,7 +362,7 @@ export class World {
       return json({ profile, world: this.snapshot() });
     }
 
-    const p = value.vesselId === undefined ? owner : this.pilots.get(value.vesselId);
+    const p = value.vesselId === undefined ? null : this.pilots.get(value.vesselId);
     if (!p || p.ownerId !== owner.id) throw error(403, '这架飞船不属于当前飞行员。');
     const transition = allowed => { if (!allowed.includes(p.phase)) throw error(409, '当前飞行状态不能执行此操作。'); };
     switch (value.type) {

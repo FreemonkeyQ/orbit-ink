@@ -34,7 +34,8 @@ const rules = sandbox.OrbitRules;
 const hangar = sandbox.window.Hangar;
 const pilots = new Map();
 const profiles = new Map(); // Pilot-facing identity per owner: display name and avatar index.
-const byToken = new Map(); // Only a primary vessel carries the owner credential.
+const owners = new Map(); // A pilot account. Holds the credential and presence, not any ship.
+const byToken = new Map(); // Token digest -> owner account.
 const creations = new Map(); // Durable creation IDs are indexed from their vessel records.
 const listeners = new Map();
 const buckets = new Map();
@@ -100,11 +101,19 @@ function freshState(id, ship, bonusKmS=0) {
   rules.applyAction(s,id,{type:'design', ...hangar.stats(ship)},ctx);
   return rules.applyStoredPulseBonus(s,bonusKmS);
 }
+function recordOwner(id, digest) {
+  let o = owners.get(id);
+  if (!o) { o = {id, digest:digest||null, online:false, seen:0, streams:0}; owners.set(id,o); }
+  else if (digest && !o.digest) o.digest = digest;
+  if (o.digest) byToken.set(o.digest,o);
+  return o;
+}
 function record(obj) {
   const p = {...obj,ownerId:obj.ownerId||obj.id,boostReceipts:new Map(obj.boostReceipts||[]),
     seen:0,streams:0,online:false};
   pilots.set(p.id,p);
-  if(p.ownerId===p.id)byToken.set(p.digest,p);
+  // Older saves carried the credential on the primary vessel; promote it to an owner account.
+  if (p.digest) recordOwner(p.ownerId, p.digest);
   if(p.creation)creations.set(p.ownerId+':'+p.creation.requestId,p);
   return p;
 }
@@ -133,6 +142,7 @@ try {
   for(const vessel of pilots.values()){
     if(pilots.get(vessel.ownerId)?.ownerId!==vessel.ownerId)throw new Error('舰队缺少飞行员身份');
   }
+  for(const o of stored.owners||[]) recordOwner(o.id,o.digest);
   for(const [id,entry] of Object.entries(stored.profiles||{})){
     // A malformed profile must not take the whole fleet down; the pilot can set it again.
     try { if(pilots.has(id))profiles.set(id,canonProfile(entry)); } catch {}
@@ -145,7 +155,7 @@ async function writeDisk() {
     const rows = [...pilots.values()].map(({id,ownerId,digest,creation,boostReceipts,ship,state,phase,bestScore,lastFlight,startedAt,legacyFlight}) =>
       ({id,ownerId,digest,creation,boostReceipts:[...boostReceipts],ship,state,phase,bestScore,lastFlight,startedAt,legacyFlight}));
     const bytes = JSON.stringify({version:5,savedAt:clockEpoch+clockTicks*1000/rules.meta.tickRate,worldSimElapsed,worldTimeError,pilots:rows,
-      profiles:Object.fromEntries(profiles)});
+      profiles:Object.fromEntries(profiles),owners:[...owners.values()]});
     const tmp = path.join(dataDir, 'fleet-' + process.pid + '.tmp');
     await fs.writeFile(tmp,bytes,{mode:0o600});
     await fs.rename(tmp,dataFile);
@@ -181,7 +191,7 @@ function snapshot() {
       lastPulseGainKmS:s.lastPulseGainKmS,boostCost:s.boostCost,burnSeconds:s.burnSeconds,boostBlock:s.boostBlock,etaSeconds:rules.estimatedArrivalSeconds(s),
       properElapsed:s.properElapsed,simElapsed:s.simElapsed,timeScale:worldScale,acceleration:s.acceleration,
       speed:p.phase==='ready'?0:s.speed,elapsed:s.elapsed,boost:s.boost,energy:s.energy,cooldown:s.cooldown,
-      pulseCount:s.pulseCount,rank:i+1,phase:p.phase,online:pilots.get(p.ownerId).online,design:s.design,score:score(p),
+      pulseCount:s.pulseCount,rank:i+1,phase:p.phase,online:owners.get(p.ownerId)?.online??false,design:s.design,score:score(p),
       bestScore:p.bestScore,lastFlight:p.lastFlight,startedAt:p.startedAt || 0};
   });
   return {pilots:rows,totalDistance:raceLength,totalDistanceKm:raceLength,now,joinUrl,physicsVersion:rules.physicsVersion,
@@ -235,7 +245,6 @@ function synchronizeWorld(now=Date.now()) {
   worldTimeError=(next-worldSimElapsed)-increment;worldSimElapsed=next;
   const finished=[];
   for(const p of pilots.values()) {
-    if(p.online && !p.streams && now-p.seen>timeoutMs){p.online=false;changed=true;}
     if(p.phase!=='playing')continue;
     rules.advanceRealSeconds(p.state,seconds);
     p.phase=p.state.phase;
@@ -278,14 +287,14 @@ async function body(req) {
   if (!result || typeof result !== 'object' || Array.isArray(result)) throw error(400,'需要 JSON 对象。');
   return result;
 }
-function tokenPilot(token) {
+function tokenOwner(token) {
   return typeof token==='string' && /^[A-Za-z0-9_-]{43}$/.test(token) ? byToken.get(hash(token)):undefined;
 }
 function requestPilot(req) {
   const bearer = (req.headers.authorization||'').match(/^Bearer ([A-Za-z0-9_-]{43})$/);
-  if (bearer) return tokenPilot(bearer[1]);
+  if (bearer) return tokenOwner(bearer[1]);
   const cookie=(req.headers.cookie||'').match(/(?:^|;\s*)orbit_session=([A-Za-z0-9_-]{43})(?:;|$)/);
-  return cookie ? tokenPilot(cookie[1]) : undefined;
+  return cookie ? tokenOwner(cookie[1]) : undefined;
 }
 function json(res,status,object) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
@@ -293,28 +302,27 @@ function json(res,status,object) {
 }
 async function join(req,res) {
   const value=await body(req);
-  let token=value.token,p,created=false;
+  let token=value.token,owner,created=false;
   if (!token) {
     const saved=(req.headers.cookie||'').match(/(?:^|;\s*)orbit_session=([A-Za-z0-9_-]{43})(?:;|$)/);
-    if (saved && tokenPilot(saved[1])) token=saved[1];
+    if (saved && tokenOwner(saved[1])) token=saved[1];
   }
   if (token !== undefined && token !== null && token !== '') {
-    p=tokenPilot(token);
-    if (!p) throw error(401,'身份已失效，请重新加入。');
+    owner=tokenOwner(token);
+    if (!owner) throw error(401,'身份已失效，请重新加入。');
   } else {
     throttle('new:'+req.socket.remoteAddress,20,60000);
-    const ship=canonShip(value.ship ?? hangar.defaultShip());
     token=randomBytes(32).toString('base64url');
-    const id=randomUUID();
-    p=record({id,digest:hash(token),ship,state:freshState(id,ship),phase:'ready',bestScore:0,lastFlight:null,startedAt:0});
+    // An account holds the credential. A ship is only created when the pilot draws one.
+    owner=recordOwner(randomUUID(),hash(token));
     created=true;
     markChanged();
   }
-  setSeen(p);
+  setSeen(owner);
   await flush();
   const secure = publicOrigin.startsWith('https:') ? '; Secure' : '';
   res.setHeader('Set-Cookie','orbit_session='+token+'; Path=/api/fleet; HttpOnly; SameSite=Strict; Max-Age=31536000'+secure);
-  json(res,200,{id:p.id,token,created,world:snapshot()});
+  json(res,200,{id:owner.id,token,created,world:snapshot()});
 }
 function requestKey(value,required=false) {
   if(value===undefined && !required)return null;
@@ -368,7 +376,7 @@ function applyBoost(vessel,value) {
 }
 async function action(req,res) {
   const match=(req.headers.authorization||'').match(/^Bearer ([A-Za-z0-9_-]{43})$/);
-  const owner=match && tokenPilot(match[1]);
+  const owner=match && tokenOwner(match[1]);
   if (!owner) throw error(401,'请重新加入舰队。');
   throttle('act:'+owner.id,72,3000);
   const value=await body(req);
@@ -386,7 +394,7 @@ async function action(req,res) {
     await flush();
     return json(res,200,{profile,world:snapshot()});
   }
-  const p=value.vesselId===undefined?owner:pilots.get(value.vesselId);
+  const p=value.vesselId===undefined?null:pilots.get(value.vesselId);
   if(!p||p.ownerId!==owner.id)throw error(403,'这架飞船不属于当前飞行员。');
   const transition = (allowed) => {
     if (!allowed.includes(p.phase)) throw error(409,'当前飞行状态不能执行此操作。');
@@ -506,9 +514,9 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='POST' && pathname==='/api/fleet/join') return await join(req,res);
     if(req.method==='POST' && pathname==='/api/fleet/action') return await action(req,res);
     if(req.method==='GET' && ['/api/fleet/world','/api/fleet/events'].includes(pathname)) {
-      const p=requestPilot(req);
-      setSeen(p);
-      if(pathname.endsWith('/events')) return stream(res,p,url.searchParams.get('compact')==='1');
+      const owner=requestPilot(req);
+      setSeen(owner);
+      if(pathname.endsWith('/events')) return stream(res,owner,url.searchParams.get('compact')==='1');
       return json(res,200,{world:snapshot()});
     }
     throw error(404,'接口不存在。');

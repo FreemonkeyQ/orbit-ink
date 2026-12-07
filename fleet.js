@@ -16,7 +16,11 @@
   let status = '', stream = null, lastEvent = 0, lastStreamAttempt = 0, failures = 0;
   let checking = false, watch = 0, retry = 0, reconnectDelay = 1500, redrawTimer = 0;
   let actionQueue = Promise.resolve(), openPulseBatch = null, controlledId = '';
-  const currentId = () => controlledId || ownId;
+  // Accounts and ships are separate, so a signed-in pilot may own no ship yet. Fall back to
+  // the first ship they own, then to the account id.
+  const currentId = () => controlledId
+    || world?.pilots?.find(p => (p.ownerId||p.id) === ownId)?.id
+    || ownId;
   let selected = '', zoom = 1, panX = 0, panY = 0;
   let inviteStatus = 0;
   const rows = new Map();

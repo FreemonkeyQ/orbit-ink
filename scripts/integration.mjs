@@ -61,13 +61,16 @@ try {
   const pause = { type: 'pause', vesselId: created.vesselId };
   await api('action', pause, b.token, 403);
   const { world } = await api('action', pause, a.token);
-  assert.equal(world.pilots.length, 3);
-  assert.equal(world.pilots.find(p => p.id === created.vesselId).phase, 'paused');
-  assert.equal(new Set(world.pilots.map(p => p.ownerId)).size, 2);
+  // Accounts are separate from ships: joining creates none, so the fleet holds exactly the one
+  // ship that was built, owned by the pilot who built it.
+  assert.equal(world.pilots.length, 1);
+  assert.equal(world.pilots[0].id, created.vesselId);
+  assert.equal(world.pilots[0].ownerId, a.id);
+  assert.equal(world.pilots[0].phase, 'paused');
 } finally {
   proc.kill('SIGTERM');
   await stopped;
 }
 
 assert.equal(JSON.parse(await readFile(join(dir, 'fleet.json'), 'utf8')).version, 5);
-console.log('OK: two owners, three ships, 10 pulses once. Test data:', dir);
+console.log('OK: two accounts, one ship, 10 pulses once. Test data:', dir);
