@@ -119,7 +119,24 @@
   </details>
  </div>
 </dialog>
+<dialog id="profile-dialog" class="utility-dialog profile-dialog" aria-labelledby="profile-title">
+ <div class="dialog-header"><div><span class="mission-tag">PILOT</span><h2 id="profile-title">设置飞行员资料</h2></div></div>
+ <div class="profile-body">
+  <div class="profile-preview"><span id="profile-preview-avatar" class="profile-preview-avatar"></span><div><strong id="profile-preview-name"></strong><small>其他飞行员看到的身份</small></div></div>
+  <label class="profile-field"><span>用户名</span>
+   <span class="profile-input-row"><input id="profile-username" maxlength="24" autocomplete="off" placeholder="1 至 24 字"><button type="button" id="profile-random-name" class="outline-btn">随机</button></span>
+  </label>
+  <div class="profile-field"><span>头像</span>
+   <div id="profile-avatars" class="profile-avatars" role="radiogroup" aria-label="选择头像"></div>
+  </div>
+  <p id="profile-error" class="profile-error" hidden></p>
+  <div class="dialog-actions">
+   <button type="button" id="profile-skip" class="outline-btn">跳过</button>
+   <button type="button" id="profile-save" class="burn">完成</button>
+  </div>
+ </div>
+</dialog>
 <dialog id="utility-dialog" class="utility-dialog"><div class="dialog-header"><div><span id="dlg-en" class="mission-tag"></span><h2 id="dlg-title"></h2></div><button id="dlg-close" class="icon-btn" aria-label="关闭"><i data-i="close"></i></button></div><div id="dlg-body"></div></dialog>
 <div class="sr" id="announce" role="status"></div>
-<script src="icons.js"></script><script src="rules.js"></script><script src="ship3d.js"></script><script src="hangar.js"></script><script src="universe3d.js"></script><script src="solar-geometry.js"></script><script src="solar-bodies.js"></script><script src="solar-map.js"></script><script src="cosmos.js"></script><script src="fleet.js"></script><script src="practice-fleet.js"></script><script src="client.js"></script>
+<script src="icons.js"></script><script src="rules.js"></script><script src="ship3d.js"></script><script src="hangar.js"></script><script src="universe3d.js"></script><script src="solar-geometry.js"></script><script src="solar-bodies.js"></script><script src="solar-map.js"></script><script src="cosmos.js"></script><script src="fleet.js"></script><script src="practice-fleet.js"></script><script src="avatars.js"></script><script src="client.js"></script>
 </body></html>

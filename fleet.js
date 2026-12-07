@@ -9,7 +9,7 @@
   // A dev server on port 4173 can only be reached from the machine or the LAN it runs on.
   // On a public static host there is nothing to fall back to, so skip the probe entirely.
   const localHost = /^(localhost|127(?:\.\d+){3}|\[::1\]|10(?:\.\d+){3}|192\.168(?:\.\d+){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d+){2}|[^.]+\.local)$/i.test(location.hostname);
-  let config, ui, connection, ownId = '', token = '', service = '', world = null;
+  let config, ui, connection, ownId = '', token = '', service = '', world = null, freshIdentity = false;
   let status = '', stream = null, lastEvent = 0, lastStreamAttempt = 0, failures = 0;
   let checking = false, watch = 0, retry = 0, reconnectDelay = 1500, redrawTimer = 0;
   let actionQueue = Promise.resolve(), openPulseBatch = null, controlledId = '';
@@ -137,6 +137,8 @@
     panel.replaceChildren(head,statusLine,table,camera,address,inviteNote);
     ui = {panel,copy,statusText,counts,retryButton,entry,table,list,camera,cameraTitle,scale,address,inviteNote};
   }
+  // Pilot-facing identity lives on the owner, not the vessel. Practice mode has one local user.
+  const profileOf = pilot => world ? (world.profiles?.[pilot.ownerId] || null) : (config?.profile?.() || null);
   function draw() {
     if (!ui) return;
     const synced = isOnline(), haveSnapshot = world !== null;
@@ -160,15 +162,21 @@
         const node = button('','fk-row',() => {
           if (!world) {config?.onPracticeFocus?.(pilot.id);return;}
           if (focus(pilot.id)) document.querySelector('.viewport')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});
-        }), place=element('b','fk-place'), name=element('b','fk-name'), detail=element('small','fk-detail'), vessel=element('span','fk-vessel'), progress=element('span','fk-distance'), speed=element('span','fk-speed');
-        vessel.append(name,detail); node.append(place,vessel,progress,speed);
-        row={node,place,name,detail,progress,speed}; rows.set(pilot.id,row);
+        }), place=element('b','fk-place'), avatar=element('span','fk-avatar'), vessel=element('span','fk-vessel'),
+          text=element('span','fk-vessel-text'), name=element('b','fk-name'), detail=element('small','fk-detail'),
+          progress=element('span','fk-distance'), speed=element('span','fk-speed');
+        text.append(name,detail); vessel.append(avatar,text); node.append(place,vessel,progress,speed);
+        row={node,place,avatar,name,detail,progress,speed,mark:null}; rows.set(pilot.id,row);
       }
-      const {node,place,name,detail,progress,speed}=row;
-      const label = pilot.name || pilot.ship?.name || '无名飞行器';
+      const {node,place,avatar,name,detail,progress,speed}=row;
+      const shipName = pilot.name || pilot.ship?.name || '无名飞行器';
+      const owner = profileOf(pilot);
+      const label = owner?.username || shipName;
+      const mark = owner ? owner.avatar : -1;
+      if (mark !== row.mark) { row.mark = mark; avatar.innerHTML = owner ? window.OrbitAvatars.svg(owner.avatar) : ''; avatar.hidden = !owner; }
       place.textContent = pilot.rank ? String(pilot.rank).padStart(2,'0') : '—';
       name.textContent = label + (pilot.id === controlled ? ' · 当前' : !haveSnapshot || pilot.ownerId === ownId ? ' · 我的' : '');
-      detail.textContent = pilot.online ? (phases[pilot.phase] || '在航线上') : pilot.phase==='playing' ? '自主航行' : '离线';
+      detail.textContent = (owner ? shipName + ' · ' : '') + (pilot.online ? (phases[pilot.phase] || '在航线上') : pilot.phase==='playing' ? '自主航行' : '离线');
       const station = window.Cosmos?.route?.[pilot.index]?.name || '航点 '+(Number(pilot.index || 0)+1);
       const next = window.Cosmos?.route?.[window.OrbitRules.activeLeg(pilot)?.to]?.name;
       progress.textContent = next ? station+' → '+next : station;
@@ -308,6 +316,7 @@
     connection=(async()=>{
       for (const base of bases) {
         let result;try {result=await join(base);}catch{continue;}
+        if (!ownId) freshIdentity = result.created === true;
         service=base;ownId=result.id;token=result.token;failures=0;reconnectDelay=1500;
         stream?.close();stream=null;lastEvent=Date.now();
         consume(result.world);setStatus('online');openStream();
@@ -391,5 +400,9 @@
   }
   window.addEventListener('online',()=>{if(config&&!isOnline())attempt();});
   document.addEventListener('visibilitychange',()=>{if(config&&!document.hidden && autoConnect) {if(!watch)attempt();else tick();}});
-  window.Fleet={connect,action,requestId,createShip,control,refresh:draw,ownerId:()=>ownId,current:()=>world,available:isOnline,id:currentId,focusId:()=>selected||currentId(),focus,camera:activeCam,setCamera};
+  async function setProfile(username, avatar) {
+    if (!isOnline()) return false;
+    try { await enqueue({type:'profile', username, avatar}); return true; } catch { return false; }
+  }
+  window.Fleet={connect,action,requestId,createShip,control,setProfile,refresh:draw,ownerId:()=>ownId,current:()=>world,available:isOnline,fresh:()=>freshIdentity,id:currentId,focusId:()=>selected||currentId(),focus,camera:activeCam,setCamera};
 }());

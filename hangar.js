@@ -216,6 +216,9 @@
 
   function open(ship, onSave, options = {}) {
     const creating = options.creating === true;
+    // Onboarding can require a first ship: while `gate` reports true the bench cannot be
+    // dismissed, so a new pilot cannot reach the game without designing something.
+    const stillGated = () => options.gate?.() === true;
     if (document.querySelector('.hg-dialog[open]')) return;
     const initial = ship || defaultShip();
     let draft = isCustom(initial) ? { type: 'drawing', strokes: initial.strokes.slice() } : defaultShip();
@@ -302,6 +305,7 @@
     name.value = initial.name || defaultShip().name;
     name.addEventListener('input', () => { userNamed = true; output.textContent = ''; });
     const gen = query('.hg-generate');
+    const save = query('.hg-save'), store = query('.hg-store');
     const artState = query('.hg-art-state');
     const provider = query('.hg-provider');
     const comparison = query('.hg-ai-comparison');
@@ -314,6 +318,7 @@
     const artCache = () => 'orbit-ink.artwork.v1.' + (window.Fleet?.id() || 'local');
     let capability = null, job = null, original = null, appearance = null, referenceSource = null;
     let polling = 0, starting = false, closed = false, storedArt = null, artError = '';
+    let autoTimer = 0, autoPending = false;
     let mode = 'draw', modelViewer = null, lastMeshDraft = null, lastAppearance = null;
     let lastPredictionKey = '';
     const [departure, firstStop] = OrbitRules.waypoints;
@@ -453,6 +458,11 @@
       referenceSource = sameDesign(source, draft) ? draft : null;
       artError = '';
       rememberJob();
+      if (autoPending && creating && job.status !== 'running') {
+        autoPending = false;
+        autoEquip(job.status === 'ready' ? {artId:job.artId, artUrl:job.artUrl} : null);
+        return;
+      }
       if (!closed) render();
     }
     async function check() {
@@ -495,8 +505,10 @@
       }
     };
     handChoice.onclick = () => {appearance = null; render();};
-    gen.onclick = async () => {
-      if (gen.disabled || gen.hidden || starting || !isCustom(draft) || !geometry(draft).valid) return;
+    // Explicit guards rather than the button's own state: the auto flow runs before the AI
+    // panel has been refreshed, so `gen.hidden` can still reflect the empty board.
+    async function submitArt() {
+      if (starting || closed || !isCustom(draft) || !geometry(draft).valid) return false;
       const copy = {type:'drawing', name:name.value.trim() || '我的飞行器', strokes:JSON.parse(JSON.stringify(draft.strokes))};
       const retry = hasVersion() && job?.status === 'failed';
       starting = true;
@@ -508,12 +520,59 @@
         appearance = null;
         loadJob(copy, answer.job);
         if (!closed && job?.status === 'running') polling = setTimeout(check, 1800);
+        return true;
       } catch (error) {
         starting = false;
         artError = error.message || '提交失败，可以重试。';
         if (!closed) render();
+        return false;
       }
-    };
+    }
+    gen.onclick = () => { if (!gen.disabled && !gen.hidden) submitArt(); };
+    // Auto flow: once a sketch is valid and the pen rests, refine it, then equip and launch.
+    // Refinement is skipped whenever the art service is unavailable, so the drawing still
+    // ships as-is. Only applies to a new ship: editing an existing one keeps the manual path,
+    // because equipping a ship that is already flying asks the player to confirm a return.
+    function scheduleAuto() {
+      clearTimeout(autoTimer);
+      autoPending = false;
+      artControls();
+      if (!creating || closed || !isCustom(draft) || !geometry(draft).valid) return;
+      autoTimer = setTimeout(() => {
+        runAuto().catch(error => {
+          if (!closed) output.textContent = error?.message || '自动精绘未完成，可手动装配。';
+        });
+      }, 1500);
+    }
+    async function runAuto() {
+      if (closed || !creating || !isCustom(draft) || !geometry(draft).valid) return;
+      if (!capability) { try { await updateCapability(); } catch {} }
+      if (closed) return;
+      if (hasVersion() && job?.status === 'ready') return autoEquip({artId:job.artId, artUrl:job.artUrl});
+      if (!capability?.enabled) return autoEquip(null);
+      if (starting || job?.status === 'running') { autoPending = true; return; }
+      autoPending = true;
+      const submitted = await submitArt();
+      if (closed || !autoPending) return;
+      if (!submitted || artError) { autoPending = false; autoEquip(null); }
+    }
+    async function autoEquip(look) {
+      if (closed || save.disabled) return;
+      const result = { ...draft, name: name.value.trim() || '我的飞行器', ...(look && hasVersion() ? look : null) };
+      output.textContent = look ? '精绘完成，正在装配并发射…' : '正在用手绘原稿装配并发射…';
+      save.disabled = true;
+      if (store) store.disabled = true;
+      try {
+        const saved = await onSave(result, {launch:true});
+        if (!closed && saved !== false) closeEditor();
+        else if (!closed) output.textContent = '飞船未保存，请重试。';
+      } catch (error) {
+        output.textContent = error.message || '飞船保存失败，请重试。';
+      } finally {
+        save.disabled = false;
+        if (store) store.disabled = false;
+      }
+    }
     function restoreAppearance() {
       if (initial.artId && artPattern.test(initial.artUrl) && isCustom(initial)) {
         original = initial;
@@ -658,13 +717,14 @@
     canvas.addEventListener('pointerup', e => {
       if (!active || e.pointerId !== active.id) return;
       append(point(e)); active = null;
+      scheduleAuto();
     });
     canvas.addEventListener('lostpointercapture', e => { if (active && e.pointerId === active.id) active = null; });
     canvas.addEventListener('keydown', e => {
       if (active && active.id !== 'keyboard') return;
       if (e.code === 'Space') {
         e.preventDefault(); if (e.repeat) return; keyboardCursor = true;
-        if (active) active = null;
+        if (active) { active = null; scheduleAuto(); }
         else begin(keyboardPoint.slice(), 'keyboard');
         render(); return;
       }
@@ -704,6 +764,7 @@
       if(sameDesign(original,draft))referenceSource=draft;
       if (draft.type === 'falcon' && !userNamed) name.value = initial.name;
       output.textContent = '';
+      scheduleAuto();
       render();
     }
     query('.hg-undo').addEventListener('click', undoLast);
@@ -716,14 +777,16 @@
       remember();
       artError = '';
       active = null; draft = { type: 'drawing', strokes: [] }; totalPoints = 0;
-      output.textContent = ''; render();
+      output.textContent = ''; scheduleAuto(); render();
     });
     function closeEditor() {
+      if (stillGated()) { output.textContent = '先画出你的第一艘飞船。'; return; }
       dialog.close();
       cleanUp();
     }
     query('.hg-close').addEventListener('click', closeEditor);
     dialog.addEventListener('click', e => { if (e.target === dialog) closeEditor(); });
+    dialog.addEventListener('cancel', e => { if (stillGated()) { e.preventDefault(); output.textContent = '先画出你的第一艘飞船。'; } });
     query('form').addEventListener('submit', async e => {
       e.preventDefault();
       if (totalPoints > 12000 || draft.strokes.length > 500 || draft.strokes.some(stroke => stroke.points.length > 3000)) {
@@ -736,7 +799,6 @@
       }
       if (!name.value.trim()) { output.textContent = '请先为这架飞行器命名。'; name.focus(); return; }
       const result = { ...draft, name: name.value.trim(), ...(hasVersion() ? appearance : null) };
-      const save = query('.hg-save'), store = query('.hg-store');
       if (save.disabled) return;
       const launch = creating && e.submitter?.value === 'launch';
       save.disabled = true;
@@ -759,7 +821,7 @@
     window.addEventListener('orbit-fleet-status', updateCapability);
     function cleanUp() {
       if (closed) return;
-      closed=true;window.removeEventListener('orbit-fleet-status',updateCapability);window.removeEventListener('orbit-art-loaded',render);modelViewer?.destroy();clearTimeout(polling);resize.disconnect(); cancelAnimationFrame(frame); dialog.remove();
+      closed=true;window.removeEventListener('orbit-fleet-status',updateCapability);window.removeEventListener('orbit-art-loaded',render);modelViewer?.destroy();clearTimeout(polling);clearTimeout(autoTimer);resize.disconnect(); cancelAnimationFrame(frame); dialog.remove();
     }
     dialog.addEventListener('close', cleanUp, { once: true });
     dialog.showModal();

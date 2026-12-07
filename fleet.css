@@ -161,3 +161,9 @@
     right: calc(var(--chart-right) + 153px);
   }
 }
+
+/* Leaderboard rows lead with the pilot's avatar, then name and ship on two lines. */
+.fk-vessel { align-items: center; }
+.fk-vessel-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fk-vessel-text .fk-name { min-width: 0; }
+.fk-avatar { width: 26px; height: 26px; }

@@ -16,7 +16,7 @@ const port = Number(process.env.PORT || 4173);
 const publicOrigin = process.env.ORBIT_PUBLIC_ORIGIN ? new URL(process.env.ORBIT_PUBLIC_ORIGIN).origin : '';
 const timeoutMs = 20000;
 const bodyLimit = 196608;
-const files = new Set(('index.html client.js rules.js logic.js cosmos.js solar-map.js solar-bodies.js solar-geometry.js universe3d.js ship3d.js hangar.js icons.js style.css hangar.css ' +
+const files = new Set(('index.html client.js rules.js logic.js cosmos.js solar-map.js solar-bodies.js solar-geometry.js universe3d.js ship3d.js hangar.js icons.js avatars.js style.css hangar.css ' +
   'practice-fleet.js instruments.css fleet.js fleet.css network.js multiplayer.js multiplayer.css').split(' '));
 const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.jpg':'image/jpeg',
@@ -33,6 +33,7 @@ for (const file of ['rules.js','hangar.js']) {
 const rules = sandbox.OrbitRules;
 const hangar = sandbox.window.Hangar;
 const pilots = new Map();
+const profiles = new Map(); // Pilot-facing identity per owner: display name and avatar index.
 const byToken = new Map(); // Only a primary vessel carries the owner credential.
 const creations = new Map(); // Durable creation IDs are indexed from their vessel records.
 const listeners = new Map();
@@ -86,6 +87,12 @@ function canonShip(value) {
   if (length < 42 || right-left < 20 || bottom-top < 14) throw error(400,'请再补几笔机身和机翼。');
   return {type:'drawing', name, strokes};
 }
+function canonProfile(value) {
+  const username = typeof value?.username === 'string' ? value.username.trim() : '';
+  if (!username || username.length > 24 || /[\u0000-\u001f\u007f]/.test(username)) throw error(400,'用户名需为 1 至 24 字。');
+  if (!Number.isInteger(value.avatar) || value.avatar < 0 || value.avatar > 99) throw error(400,'头像编号需为 0 至 99。');
+  return {username, avatar:value.avatar};
+}
 function freshState(id, ship, bonusKmS=0) {
   const ctx = {tick:0};
   const s = rules.setup(ctx,[id]);
@@ -126,6 +133,10 @@ try {
   for(const vessel of pilots.values()){
     if(pilots.get(vessel.ownerId)?.ownerId!==vessel.ownerId)throw new Error('舰队缺少飞行员身份');
   }
+  for(const [id,entry] of Object.entries(stored.profiles||{})){
+    // A malformed profile must not take the whole fleet down; the pilot can set it again.
+    try { if(pilots.has(id))profiles.set(id,canonProfile(entry)); } catch {}
+  }
 } catch (err) { if (err.code !== 'ENOENT') throw err; }
 
 async function writeDisk() {
@@ -133,7 +144,8 @@ async function writeDisk() {
     const revision = diskRevision;
     const rows = [...pilots.values()].map(({id,ownerId,digest,creation,boostReceipts,ship,state,phase,bestScore,lastFlight,startedAt,legacyFlight}) =>
       ({id,ownerId,digest,creation,boostReceipts:[...boostReceipts],ship,state,phase,bestScore,lastFlight,startedAt,legacyFlight}));
-    const bytes = JSON.stringify({version:5,savedAt:clockEpoch+clockTicks*1000/rules.meta.tickRate,worldSimElapsed,worldTimeError,pilots:rows});
+    const bytes = JSON.stringify({version:5,savedAt:clockEpoch+clockTicks*1000/rules.meta.tickRate,worldSimElapsed,worldTimeError,pilots:rows,
+      profiles:Object.fromEntries(profiles)});
     const tmp = path.join(dataDir, 'fleet-' + process.pid + '.tmp');
     await fs.writeFile(tmp,bytes,{mode:0o600});
     await fs.rename(tmp,dataFile);
@@ -173,6 +185,7 @@ function snapshot() {
       bestScore:p.bestScore,lastFlight:p.lastFlight,startedAt:p.startedAt || 0};
   });
   return {pilots:rows,totalDistance:raceLength,totalDistanceKm:raceLength,now,joinUrl,physicsVersion:rules.physicsVersion,
+    profiles:Object.fromEntries(profiles),
     frame:'solar-inertial',simElapsed:worldSimElapsed,timeScale:worldScale,timeMode:'fixed'};
 }
 const raceLength = rules.setup({tick:0},['pilot']).totalDistance;
@@ -280,7 +293,7 @@ function json(res,status,object) {
 }
 async function join(req,res) {
   const value=await body(req);
-  let token=value.token,p;
+  let token=value.token,p,created=false;
   if (!token) {
     const saved=(req.headers.cookie||'').match(/(?:^|;\s*)orbit_session=([A-Za-z0-9_-]{43})(?:;|$)/);
     if (saved && tokenPilot(saved[1])) token=saved[1];
@@ -294,13 +307,14 @@ async function join(req,res) {
     token=randomBytes(32).toString('base64url');
     const id=randomUUID();
     p=record({id,digest:hash(token),ship,state:freshState(id,ship),phase:'ready',bestScore:0,lastFlight:null,startedAt:0});
+    created=true;
     markChanged();
   }
   setSeen(p);
   await flush();
   const secure = publicOrigin.startsWith('https:') ? '; Secure' : '';
   res.setHeader('Set-Cookie','orbit_session='+token+'; Path=/api/fleet; HttpOnly; SameSite=Strict; Max-Age=31536000'+secure);
-  json(res,200,{id:p.id,token,world:snapshot()});
+  json(res,200,{id:p.id,token,created,world:snapshot()});
 }
 function requestKey(value,required=false) {
   if(value===undefined && !required)return null;
@@ -364,6 +378,13 @@ async function action(req,res) {
     const vesselId=await createShip(owner,value);
     await flush();
     return json(res,200,{vesselId,world:snapshot()});
+  }
+  if(value.type==='profile'){
+    const profile=canonProfile(value);
+    profiles.set(owner.id,profile);
+    markChanged();
+    await flush();
+    return json(res,200,{profile,world:snapshot()});
   }
   const p=value.vesselId===undefined?owner:pilots.get(value.vesselId);
   if(!p||p.ownerId!==owner.id)throw error(403,'这架飞船不属于当前飞行员。');

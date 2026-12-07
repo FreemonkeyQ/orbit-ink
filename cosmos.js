@@ -247,7 +247,44 @@
   }
   const seed=randomSequence(64255);
   const stars=Array.from({length:115},()=>({x:seed(),y:seed(),r:.45+seed()**4*1.01,phase:seed()*tau,layer:.18+seed()*.78,warm:seed()>.65}));
-  function field(c,w,h,time,offsetX=0,offsetY=0){
+  // While a ship is flying the sky streams past opposite its heading. `drift` carries the
+  // accumulated offset in px plus the current velocity, which also sets the streak length.
+  const driftMax=110,streakGain=.2,streakMax=28,driftFloor=.45;
+  function driftRate(speedKmS){
+    // Perceptual, not literal: 10 m/s already reads as motion, 17 km/s reads as full cruise.
+    const mps=Math.max(0,(speedKmS||0)*1000);
+    return clamp(Math.log10(1+mps/10)/Math.log10(1701),0,1.35);
+  }
+  function updateDrift(s,t,dirX,dirY,flying){
+    const dt=s.driftTime==null?0:clamp(t-s.driftTime,0,.1);s.driftTime=t;
+    // Real acceleration takes ~29 min to reach cruise, so a flying ship always gets the
+    // floor: the sky must move the moment it launches, then keep growing with speed.
+    const goal=flying?driftFloor+(1-driftFloor)*Math.min(1,driftRate(s.target?.pilot?.speed)):0;
+    const ease=dt>0?1-Math.exp(-dt*4.5):0;
+    s.driftVX=mix(s.driftVX||0,-dirX*driftMax*goal,ease);
+    s.driftVY=mix(s.driftVY||0,-dirY*driftMax*goal,ease);
+    s.driftX=(s.driftX||0)+s.driftVX*dt;s.driftY=(s.driftY||0)+s.driftVY*dt;
+    s.drift={x:s.driftX,y:s.driftY,vx:s.driftVX,vy:s.driftVY};
+  }
+  function starField(c,w,h,time,offsetX=0,offsetY=0,drift=null){
+    const dx=drift?drift.x:0,dy=drift?drift.y:0,speed=drift?Math.hypot(drift.vx,drift.vy):0;
+    for (const s of stars){
+      const x=((s.x*w+(offsetX+dx)*s.layer) % w+w)%w,y=((s.y*h+(offsetY+dy)*s.layer)%h+h)%h;
+      const color=s.warm?'#ffdbad':'#c4e0fa';
+      const shine=.36+s.r*.27+.13*Math.sin(time*.75+s.phase);
+      const len=speed>1?Math.min(streakMax,speed*s.layer*streakGain):0;
+      if(len>1.2){
+        const ux=drift.vx/speed,uy=drift.vy/speed;
+        const tail=c.createLinearGradient(x,y,x-ux*len,y-uy*len);
+        tail.addColorStop(0,rgba(color,shine*.85));tail.addColorStop(1,rgba(color,0));
+        c.strokeStyle=tail;c.lineWidth=Math.max(.8,s.r*.95);c.lineCap='round';
+        c.beginPath();c.moveTo(x,y);c.lineTo(x-ux*len,y-uy*len);c.stroke();
+      }
+      disk(c,x,y,s.r*.80,rgba(color,shine));
+      if(s.r>1.15){glow(c,x,y,s.r*4,color,.22);c.strokeStyle=rgba(color,.23);c.lineWidth=.6;c.beginPath();c.moveTo(x-3.2*s.r,y);c.lineTo(x+3.2*s.r,y);c.moveTo(x,y-3.2*s.r);c.lineTo(x,y+3.2*s.r);c.stroke();}
+    }
+  }
+  function field(c,w,h,time,offsetX=0,offsetY=0,drift=null,withStars=true){
     c.fillStyle='#071020';c.fillRect(0,0,w,h);
     if(tex.sky){
       c.save();
@@ -256,13 +293,7 @@
       const sx=marginX*(.52+.15*Math.sin(offsetX/500)),sy=marginY*(.50+.15*Math.sin(offsetY/500));
       c.drawImage(source,sx,sy,sw,sh,0,0,w,h);c.restore();
     }
-    for (const s of stars){
-      const x=((s.x*w+offsetX*s.layer) % w+w)%w,y=((s.y*h+offsetY*s.layer)%h+h)%h;
-      const color=s.warm?'#ffdbad':'#c4e0fa';
-      const shine=.36+s.r*.27+.13*Math.sin(time*.75+s.phase);
-      disk(c,x,y,s.r*.80,rgba(color,shine));
-      if(s.r>1.15){glow(c,x,y,s.r*4,color,.22);c.strokeStyle=rgba(color,.23);c.lineWidth=.6;c.beginPath();c.moveTo(x-3.2*s.r,y);c.lineTo(x+3.2*s.r,y);c.moveTo(x,y-3.2*s.r);c.lineTo(x,y+3.2*s.r);c.stroke();}
-    }
+    if(withStars)starField(c,w,h,time,offsetX,offsetY,drift);
   }
   function jet(c,x,y,size,angle,time,boost,output=1) {
     c.save();c.translate(x,y);c.rotate(angle);c.translate(-size*.34,0);c.scale(size,size);
@@ -703,7 +734,8 @@
     return v<1?Math.round(v*1000)+' m/s':v.toLocaleString('zh-CN',{maximumSignificantDigits:3})+' km/s';
   }
   function callSign(s,p){
-    const name=Array.from(p.name||p.ship?.name||'飞船').slice(0,s.w<510?5:8).join('');
+    const ownerProfile=s.fleet?.profiles?.[p.ownerId]||s.fleet?.profile;
+    const name=Array.from(ownerProfile?.username||p.name||p.ship?.name||'飞船').slice(0,s.w<510?5:8).join('');
     const owner=s.ownerId!=null&&p.ownerId===s.ownerId;
     const prefix=p.id===s.selfId?'我·':owner?'我的·':'';
     return (p.id===s.focusId&&p.id!==s.selfId?'◎ ':'')+prefix+name+'  #'+(p.rank||'—');
@@ -944,7 +976,12 @@
     s.skyPanX=(s.skyPanX||0)-clamp(delta[0]/s.scale,-s.w,s.w)*.055;
     s.skyPanY=(s.skyPanY||0)-clamp(delta[1]/s.scale,-s.h,s.h)*.055;
     s.filmMode=s.mode;s.filmFocus=s.focusId;s.filmAnchor=anchor;s.filmCenter=s.center;
-    field(c,s.w,s.h,t,s.skyPanX,s.skyPanY);
+    const pilot=s.target?.pilot;
+    if(pilot){
+      const dir=mv(s.matrix,activeLeg(pilot).unit),n=Math.hypot(dir[0],dir[1])||1;
+      updateDrift(s,t,dir[0]/n,dir[1]/n,pilot.phase==='playing'&&!s.reduced);
+    }else updateDrift(s,t,1,0,false);
+    field(c,s.w,s.h,t,s.skyPanX,s.skyPanY,s.drift);
     routeLines(c,s);filmLandmarks(c,s);
     if(s.mode==='near')localRuler(c,s);
     recordWake(s);trackMarks(c,s);
@@ -1003,7 +1040,7 @@
     updateCameraUI(canvas,s);
     if(s.mode==='solar'){
       s.backend='Canvas 2.5D';
-      window.SolarMap.draw(c,s,t,field,route,planBadges,drawBadges);return;
+      window.SolarMap.draw(c,s,t,field,route,planBadges,drawBadges,starField,updateDrift);return;
     }
     if(!s.threeD){film(c,s,t);return;}
     field(c,w,h,t,s.yaw*w*.26,s.pitch*h*.20);

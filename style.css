@@ -579,3 +579,35 @@ html:has(body.flight-home),body.flight-home{margin:0;overflow:hidden;background:
   .garage-speed { font-size: 10px; }
   .garage-actions { padding-inline: 13px; }
 }
+
+/* Pilot profile: an avatar beside every identity that compares pilots. */
+.nearby-avatar, .garage-avatar, .fk-avatar, .profile-preview-avatar { display: block; flex: none; overflow: hidden; border-radius: 50%; }
+.nearby-avatar svg, .garage-avatar svg, .fk-avatar svg, .profile-preview-avatar svg { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.nearby-avatar[hidden], .garage-avatar[hidden], .fk-avatar[hidden] { display: none; }
+.nearby-avatar { width: 26px; height: 26px; }
+.garage-avatar { width: 30px; height: 30px; }
+.nearby-identity { flex: 1 1 0; }
+
+.profile-dialog { width: min(560px, calc(100% - 28px)); }
+.profile-body { display: grid; gap: 16px; padding: 18px 24px 24px; }
+.profile-preview { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #2c3946; border-radius: 9px; background: #16202d; }
+.profile-preview-avatar { width: 44px; height: 44px; }
+.profile-preview strong { display: block; font-size: 15px; font-weight: 620; }
+.profile-preview small { color: #9aabba; font-size: 11px; }
+.profile-field { display: grid; gap: 7px; }
+.profile-field > span:first-child { color: #a8b7c5; font-size: 11px; letter-spacing: .04em; }
+.profile-input-row { display: flex; gap: 8px; }
+.profile-input-row input { flex: 1 1 0; min-width: 0; padding: 8px 10px; border: 1px solid #35424f; border-radius: 6px; background: #0e1622; color: #f3f5f8; font: inherit; }
+.profile-input-row input:focus-visible { outline: 2px solid #ffa369; outline-offset: 1px; }
+.profile-input-row .outline-btn { flex: none; width: auto; min-height: 36px; padding: 0 14px; }
+.profile-avatars { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; max-height: 232px; overflow: auto; padding: 3px; scrollbar-width: thin; scrollbar-color: #39495b transparent; }
+.profile-avatar { display: block; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.profile-avatar svg { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.profile-avatar[aria-checked="true"] { outline: 2px solid #ffa369; outline-offset: 2px; }
+.profile-avatar:focus-visible { outline: 2px solid #f3f5f8; outline-offset: 2px; }
+.profile-error { margin: 0; color: #ffb09a; font-size: 12px; }
+.profile-error[hidden] { display: none; }
+@media (max-width: 450px) {
+  .profile-avatars { grid-template-columns: repeat(8, 1fr); }
+  .profile-body { padding: 15px 16px 18px; }
+}

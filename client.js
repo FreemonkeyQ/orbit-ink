@@ -40,6 +40,28 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const modal = $('utility-dialog'), systems = $('systems-dialog'), stage = $('space');
 const net = window.Fleet;
 let world = null, netStatus = 'connecting', sending = false;
+
+// Pilot profile: a display name and an avatar index, owned by the pilot rather than by any
+// one ship. Shared mode keeps it on the server; practice mode keeps it in this browser.
+const PROFILE_KEY = 'orbit-ink.profile.v1';
+let localProfile = null;
+try {
+  const raw = JSON.parse(localStorage.getItem(PROFILE_KEY));
+  if (raw && typeof raw.username === 'string' && Number.isInteger(raw.avatar)) localProfile = raw;
+} catch {}
+const NAME_HEAD = ['星尘','极光','深空','晨曦','寂海','流火','寒霜','银辉','暗涌','苍穹','微光','远航','孤星','赤焰','青岚','白夜'];
+const NAME_TAIL = ['旅者','领航','漫游者','拓荒','观测者','信使','巡游','航行','探索','守望','先驱','远客'];
+const pickFrom = list => list[Math.floor(Math.random() * list.length)];
+function randomUsername() { return pickFrom(NAME_HEAD) + pickFrom(NAME_TAIL) + ' ' + (10 + Math.floor(Math.random() * 90)); }
+function randomAvatar() { return Math.floor(Math.random() * window.OrbitAvatars.count); }
+function myProfile() { return world ? (world.profiles?.[net.ownerId()] || null) : localProfile; }
+function profileOf(pilot) { return world ? (world.profiles?.[pilot.ownerId] || null) : localProfile; }
+async function commitProfile(profile) {
+  if (world) return net.setProfile(profile.username, profile.avatar);
+  localProfile = profile;
+  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch {}
+  return true;
+}
 const pendingDesigns=new Map();
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(SAVE)) || {}; } catch {}
@@ -55,6 +77,9 @@ let muted = saved.muted !== false, audioCtx;
 let active = false, paused = false, state, arrivalTimer, selectedStation = 0;
 let lastLocationKey='', frameTime=0, frames=0, fps=0, fpsAt=performance.now(), prev=performance.now(), lastHud=-1000, lastSector=-1;
 let debug = new URLSearchParams(location.search).has('debug');
+// Whether this browser already had a practice hangar decides if the pilot counts as new.
+let practiceWasEmpty = true;
+try { practiceWasEmpty = !Object.keys(localStorage).some(k => k.startsWith('orbit-ink.practice-fleet.v2.vessel.')); } catch {}
 const practice = window.PracticeFleet.open({...saved,ship});
 let practiceFocus = practice.current().id, lastLocalSave=Date.now();
 let nearbyLimit = [0,1,3,5,8].includes(saved.nearbyLimit) ? saved.nearbyLimit : 3;
@@ -281,11 +306,14 @@ function instrumentReadings(pilots){
   let row=neighborRows.get(n.id);
   if(!row){
    row=document.createElement('button');row.type='button';row.className='nearby-row';row.dataset.observe=n.id;
-   row.innerHTML='<span class="nearby-identity"><strong></strong><small></small></span><span class="nearby-range"></span>';
+   row.innerHTML='<span class="nearby-avatar"></span><span class="nearby-identity"><strong></strong><small></small></span><span class="nearby-range"></span>';
    neighborRows.set(n.id,row);
   }
-  row.querySelector('strong').textContent=((n.pilot.ownerId||n.id)===ownerId()?'我的 · ':'')+n.name;
-  row.querySelector('small').textContent=speedLabel(n.speed||0)+' · 第 '+(n.rank||'—')+' 名';
+  const owner=profileOf(n.pilot), shipName=n.name||n.pilot.ship?.name||'无名飞行器';
+  const avatar=row.querySelector('.nearby-avatar'), mark=owner?owner.avatar:-1;
+  if(row.mark!==mark){row.mark=mark;avatar.innerHTML=owner?window.OrbitAvatars.svg(owner.avatar):'';avatar.hidden=!owner;}
+  row.querySelector('strong').textContent=(owner?.username||shipName)+((n.pilot.ownerId||n.id)===ownerId()?' · 我的':'');
+  row.querySelector('small').textContent=(owner?shipName+' · ':'')+speedLabel(n.speed||0)+' · 第 '+(n.rank||'—')+' 名';
   row.querySelector('.nearby-range').textContent=shortDistance(n.distanceKm);
   if(list.children[i]!==row)list.insertBefore(row,list.children[i]||null);
  });
@@ -478,11 +506,15 @@ function renderGarage(refreshImages=false) {
   let row=garageRows.get(p.id);
   if(!row){
    const node=document.createElement('button');node.type='button';node.className='garage-row';node.dataset.controlShip=p.id;
-   node.innerHTML='<span class="garage-portrait"><canvas width="146" height="78" aria-hidden="true"></canvas></span><span class="garage-identity"><strong></strong><small></small></span><span class="garage-speed"></span><span class="garage-current"></span>';
-   row={node,hull:null};garageRows.set(p.id,row);list.append(node);
+   node.innerHTML='<span class="garage-avatar"></span><span class="garage-portrait"><canvas width="146" height="78" aria-hidden="true"></canvas></span><span class="garage-identity"><strong></strong><small></small></span><span class="garage-speed"></span><span class="garage-current"></span>';
+   row={node,hull:null,mark:null};garageRows.set(p.id,row);list.append(node);
   }
   const selected=p.id===currentId();
   row.node.setAttribute('aria-pressed',String(selected));
+  // Every row here is the same pilot, so the avatar identifies the owner and the name
+  // stays the ship's. Username is shown where pilots are compared, not in this list.
+  const owner=myProfile(), avatar=row.node.querySelector('.garage-avatar'), mark=owner?owner.avatar:-1;
+  if(row.mark!==mark){row.mark=mark;avatar.innerHTML=owner?window.OrbitAvatars.svg(owner.avatar):'';avatar.hidden=!owner;}
   row.node.querySelector('strong').textContent=p.name;
   const phase=({ready:'整备中',playing:'飞行中',paused:'已暂停',win:'已抵达',loss:'已结束'})[p.phase]||'飞行中';
   row.node.querySelector('small').textContent=phase+' · '+(route[p.index]?.name||route[0].name)+' · #'+p.rank;
@@ -514,6 +546,65 @@ $('garage-ships').onclick=e=>{
 $('garage-close').onclick=()=>garage.close();
 garage.onclick=e=>{if(e.target===garage){const r=garage.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)garage.close();}};
 window.addEventListener('orbit-art-loaded',()=>renderGarage(true));
+// Onboarding: a brand-new pilot must set a profile and then design a first ship before the
+// game opens. An existing pilot who only lacks a profile gets the same dialog, skippable.
+const profileDialog=$('profile-dialog');
+let onboardingActive=false, onboardingShipCreated=false, pickedAvatar=0;
+// A brand-new visitor must finish both steps. The server always seeds a default vessel to
+// carry the identity, so "has ships" cannot tell new from returning; identity creation can.
+const isNewVisitor=()=>world?net.fresh():practiceWasEmpty;
+function markPicked(){
+  for(const b of $('profile-avatars').children)b.setAttribute('aria-checked',String(Number(b.dataset.avatar)===pickedAvatar));
+  $('profile-preview-avatar').innerHTML=window.OrbitAvatars.svg(pickedAvatar);
+  $('profile-preview-name').textContent=$('profile-username').value.trim()||'（未命名）';
+}
+function renderAvatarGrid(){
+  const grid=$('profile-avatars');
+  if(!grid.childElementCount){
+    for(let i=0;i<window.OrbitAvatars.count;i++){
+      const b=document.createElement('button');
+      b.type='button';b.className='profile-avatar';b.dataset.avatar=String(i);
+      b.setAttribute('role','radio');b.setAttribute('aria-label','头像 '+(i+1));
+      b.innerHTML=window.OrbitAvatars.svg(i);
+      b.onclick=()=>{pickedAvatar=i;markPicked();};
+      grid.append(b);
+    }
+  }
+  markPicked();
+}
+function showProfileError(message){const el=$('profile-error');el.textContent=message;el.hidden=!message;}
+function openProfileDialog(required){
+  const current=myProfile();
+  $('profile-skip').hidden=required;
+  $('profile-username').value=current?.username||randomUsername();
+  pickedAvatar=current?.avatar??randomAvatar();
+  showProfileError('');
+  renderAvatarGrid();
+  if(!profileDialog.open)profileDialog.showModal();
+  $('profile-username').focus();
+}
+function afterProfile(){
+  if(onboardingActive)editShip(true);
+}
+function startOnboarding(){
+  const isNew=isNewVisitor();
+  if(!myProfile()){onboardingActive=isNew;openProfileDialog(isNew);return true;}
+  if(isNew){onboardingActive=true;editShip(true);return true;}
+  return false;
+}
+profileDialog.addEventListener('cancel',e=>{if(onboardingActive)e.preventDefault();});
+$('profile-username').addEventListener('input',markPicked);
+$('profile-random-name').onclick=()=>{$('profile-username').value=randomUsername();markPicked();};
+$('profile-save').onclick=async()=>{
+  const username=$('profile-username').value.trim();
+  if(!username){showProfileError('请填写用户名，或点「随机」。');return;}
+  if(!(await commitProfile({username,avatar:pickedAvatar}))){showProfileError('保存失败，请重试。');return;}
+  profileDialog.close();afterProfile();
+};
+$('profile-skip').onclick=async()=>{
+  if(!(await commitProfile({username:randomUsername(),avatar:randomAvatar()}))){showProfileError('保存失败，请重试。');return;}
+  profileDialog.close();afterProfile();
+};
 function editShip(creating=false) {
  if(garage.open)garage.close();
  const id=currentId(), source=creating ? {...H.defaultShip(),name:'新飞船 '+(ownedShips().length+1)} : pendingDesigns.get(id)||ship;
@@ -528,6 +619,7 @@ function editShip(creating=false) {
     const newId=practice.create(design,options.launch);switchPractice(newId);
    }
    announce((options.launch?'新船已发射 · ':'已存入机库 · ')+design.name);
+   onboardingActive=false;onboardingShipCreated=true;
    return true;
   }
   if(currentId()!==id)throw new Error('当前操控已切换，请在机库重新选择这艘船。');
@@ -548,7 +640,7 @@ function editShip(creating=false) {
   }
   announce('装配完成 · '+design.name);
   return true;
- },{creating});
+ },{creating,gate:()=>onboardingActive&&!onboardingShipCreated});
 }
 $('design').onclick=openGarage;
 $('garage-edit').onclick=()=>editShip(false);
@@ -584,7 +676,7 @@ function frame(now){
   const pilots=roster(), focusId=world?net.focusId():practiceFocus;
   const focus=pilots.find(p=>p.id===focusId);
   C.render(stage,{...state,phase:!active?'ready':paused?'paused':state.phase,index:focus?.index??state.index,progress:focus?.progress??state.progress,time:frameTime,speed:focus?.speed??(active?state.speed:0),boost:focus?.boost??(active?state.boost:0),ship,
-   nearbyLimit,reducedMotion:reduced.matches,fleet:{selfId:currentId(),ownerId:ownerId(),pilots,focusId,...camera,localSimulation:!world,onSelect:observe,onCameraChange:net.setCamera}});
+   nearbyLimit,reducedMotion:reduced.matches,fleet:{selfId:currentId(),ownerId:ownerId(),pilots,focusId,profiles:world?.profiles||null,profile:myProfile(),...camera,localSimulation:!world,onSelect:observe,onCameraChange:net.setCamera}});
 
  }
  if(now-lastHud>180){hud();lastHud=now;}
@@ -616,15 +708,19 @@ function receiveWorld(next){
  }
  connectedOnce=true;hud();
 }
-const initialConnection = net?.connect({ship, onWorld:receiveWorld, practicePilots:()=>practice.pilots(),
+const initialConnection = net?.connect({ship, onWorld:receiveWorld, practicePilots:()=>practice.pilots(), profile:()=>myProfile(),
  practiceId:()=>practice.current().id, practiceFocus:()=>practiceFocus, onPracticeFocus:observe, onStatus:status => {
  netStatus = status;
  hud();
  if (status === 'reconnecting' && connectedOnce) announce('信号中断 · 正在重连共享空域');
 }});
 if (!net) netStatus = 'offline';
-if (new URLSearchParams(location.search).has('hangar')) Promise.resolve(initialConnection).then(()=>editShip(false));
-else if(new URLSearchParams(location.search).has('garage'))Promise.resolve(initialConnection).then(openGarage);
-else if(new URLSearchParams(location.search).has('instruments'))Promise.resolve(initialConnection).then(()=>openSystem('instruments'));
-if(new URLSearchParams(location.search).has('autostart')&&!active)start();
+Promise.resolve(initialConnection).then(()=>{
+  if(startOnboarding())return;
+  const query=new URLSearchParams(location.search);
+  if(query.has('hangar'))editShip(false);
+  else if(query.has('garage'))openGarage();
+  else if(query.has('instruments'))openSystem('instruments');
+  if(query.has('autostart')&&!active)start();
+});
 })();

@@ -145,7 +145,7 @@
       m.panY = -p.y * m.zoom;
     }
   }
-  function backdrop(ctx,m,leg,field) {
+  function backdrop(ctx,m,leg,field,starField,drift,t) {
     const {w,h} = m.layout;
     const ratio = Math.min(2,window.devicePixelRatio || 1);
     const key = [m.panX,m.panY,m.selected,m.showRoute,leg?.from,leg?.to,ratio].join('/');
@@ -156,12 +156,15 @@
       if(layer.height!==ph)layer.height=ph;
       const g = layer.getContext('2d');
       g.setTransform(pw/w,0,0,ph/h,0,0);
-      field(g,w,h,0,0,0);
+      field(g,w,h,0,0,0,null,false);
       g.fillStyle = 'rgba(4,9,18,.36)'; g.fillRect(0,0,w,h);
       drawOrbits(g,m,leg);
       m.sky = layer;m.skyChart=m.chart;m.skyKey=key;
     }
     ctx.drawImage(m.sky,0,0,w,h);
+    // Stars are drawn live so they can stream while a ship is flying. The cached layer
+    // already carries the darkening overlay, so match that dimming here.
+    if(starField){ctx.save();ctx.globalAlpha=.64;starField(ctx,w,h,t,0,0,drift);ctx.restore();}
   }
   function chevron(c,m,from,to,t,color,size){
     const a=m.chart.between(from,to,t),b=m.chart.between(from,to,t+.006);
@@ -257,11 +260,21 @@
       return {member,pin:{...screen(m,at),front:true},angle:Math.atan2((q.y-at.y)*sign,(q.x-at.x)*sign)};
     });
   }
-  function draw(c,s,t,field,route,planBadges,drawBadges) {
+  function draw(c,s,t,field,route,planBadges,drawBadges,starField,updateDrift) {
     const m=s.solar;
     setup(m,s.w,s.h);
     const leg=s.target&&window.OrbitRules.activeLeg(s.target.pilot);
-    backdrop(c,m,leg,field);
+    if(updateDrift){
+      const pilot=s.target?.pilot;
+      let dirX=1,dirY=0;
+      if(leg){
+        const tt=clamp(pilot.legTravelKm==null?pilot.progress||0:pilot.legTravelKm/leg.distanceKm,0,1);
+        const a=m.chart.between(leg.from,leg.to,tt),look=tt<1?Math.min(1,tt+.002):.998,b=m.chart.between(leg.from,leg.to,look);
+        if(a&&b){const sign=look>tt?1:-1,dx=(b.x-a.x)*sign,dy=(b.y-a.y)*sign,n=Math.hypot(dx,dy)||1;dirX=dx/n;dirY=dy/n;}
+      }
+      updateDrift(s,t,dirX,dirY,pilot?.phase==='playing'&&!s.reduced);
+    }
+    backdrop(c,m,leg,field,starField,s.drift,t);
     const sun=screen(m,{x:0,y:0}),{portrait,w,h}=m.layout,occupied=[];
     const points=names.map((name,i)=>({id:toId(i),index:i,name,...screen(m,m.chart.pts[i]),r:radius(m,i)}));
     for(const p of points){
