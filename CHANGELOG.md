@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-07
+
+### Added
+
+- **The shared airspace runs on Cloudflare Workers.** One Worker serves the game and one
+  Durable Object holds the world; `logic.js` is imported directly instead of loaded through
+  `node:vm`, saves live in Durable Object storage, and the clock runs on an alarm. Physics,
+  ranking, pulses, identity, profiles and the client contract are unchanged.
+  - Verified against the Node server: 10 s of thrust gives 0.4903325 km and 98.07 m/s in both,
+    a replayed pulse id is counted once, invalid input is rejected with 400, a token-less action
+    with 401, and a live page saw its speed climb from 36.04 to 97.84 m/s on the event stream
+    alone.
+  - `npm run worker:dev` runs it locally with no account; `npm run worker:deploy` publishes it.
+  - AI refinement is off there (no Codex CLI, no image storage yet), and `workers.dev` is
+    blocked in mainland China, so the Pages copy stays the reachable entry point.
+
+
 ## [1.3.3] - 2026-12-07
 
 ### Fixed
@@ -125,7 +142,8 @@ First open-source release.
   model quota by accident. `codex` and `openai` remain available.
 - `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
 
-[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.3...v1.4.0
 [1.3.3]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.0...v1.3.1

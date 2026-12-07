@@ -11,7 +11,10 @@
     "start": "node server.mjs",
     "check": "node scripts/check-rules-sync.mjs",
     "test": "node scripts/integration.mjs",
-    "verify": "npm run check && npm test"
+    "verify": "npm run check && npm test",
+    "worker:dev": "npx --yes wrangler@4.171.0 dev --local --port 8799",
+    "worker:assets": "node worker/build-assets.mjs",
+    "worker:deploy": "npx --yes wrangler@4.171.0 deploy"
   },
   "author": "FreemonkeyQ",
   "homepage": "https://freemonkeyq.github.io/orbit-ink/",

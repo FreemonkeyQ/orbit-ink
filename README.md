@@ -77,9 +77,21 @@ does not disturb a running server.
 
 ## Deploy
 
-The repository publishes as a static site with no build step: Settings → Pages → Deploy from a
-branch, `main`, `/ (root)`. A statically hosted copy runs in local practice mode and never looks
-for a server; the shared airspace is opt-in, enabled only on a page served by `server.mjs`.
+**GitHub Pages (static).** Settings → Pages → Deploy from a branch, `main`, `/ (root)`. No build
+step. A statically hosted copy runs in local practice mode and never looks for a server; the
+shared airspace is opt-in, enabled only on a page served by a backend.
+
+**Cloudflare Workers (shared airspace).** One Worker serves the game and one Durable Object holds
+the world:
+
+```sh
+npm run worker:dev      # local, no account needed
+npm run worker:deploy
+```
+
+Note that `*.workers.dev` is blocked in mainland China, so keep the Pages copy as the reachable
+entry point and treat the Worker as the multiplayer backend. AI refinement is off there; every
+other feature, physics included, matches the Node server. See [docs/cloudflare.md](docs/cloudflare.md).
 
 ## Documentation
 
@@ -89,6 +101,7 @@ for a server; the shared airspace is opt-in, enabled only on a page served by `s
 | [docs/engineering.md](docs/engineering.md) | Architecture, the two-file physics rule, saves, isolated testing |
 | [docs/ai-art.md](docs/ai-art.md) | AI refinement workflow, providers and quota |
 | [docs/assets.csv](docs/assets.csv) | Asset provenance and licences |
+| [docs/cloudflare.md](docs/cloudflare.md) | Running the shared airspace on Cloudflare Workers |
 
 ## Contributing
 

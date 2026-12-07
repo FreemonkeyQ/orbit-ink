@@ -69,9 +69,18 @@ npm run verify         # 物理双版本校验 + 隔离的端到端验收
 
 ## 部署
 
-仓库可直接作为静态站点发布，无需构建：Settings → Pages → Deploy from a branch，分支 `main`，
-目录 `/ (root)`。静态托管的副本运行在本地练习模式，不会寻找服务；共享空域是显式开启的，只有
-`server.mjs` 返回的页面才启用。
+**GitHub Pages（静态）。** Settings → Pages → Deploy from a branch，分支 `main`，目录 `/ (root)`，
+无需构建。静态托管的副本运行在本地练习模式，不会寻找服务；共享空域是显式开启的。
+
+**Cloudflare Workers（共享空域）。** 一个 Worker 提供游戏与 API，一个 Durable Object 承载世界：
+
+```sh
+npm run worker:dev      # 本地运行，无需账号
+npm run worker:deploy
+```
+
+注意 `*.workers.dev` 在中国大陆不可达，所以 Pages 副本保留为可访问入口，Worker 用作联机后端。
+Worker 上 AI 精绘关闭，其余功能（含物理）与 Node 服务一致。见 [docs/cloudflare.md](docs/cloudflare.md)。
 
 ## 文档
 
@@ -81,6 +90,7 @@ npm run verify         # 物理双版本校验 + 隔离的端到端验收
 | [docs/engineering.md](docs/engineering.md) | 架构、物理双文件规则、存档、隔离测试 |
 | [docs/ai-art.md](docs/ai-art.md) | AI 精绘工作流、供应商与额度 |
 | [docs/assets.csv](docs/assets.csv) | 素材出处与许可 |
+| [docs/cloudflare.md](docs/cloudflare.md) | 在 Cloudflare Workers 上运行共享空域 |
 
 ## 参与贡献
 
