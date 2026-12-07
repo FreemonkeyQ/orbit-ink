@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A fleet leaderboard on the main screen.** A panel beside the chart lists pilots with their
+  avatar, name and ship, ranked live, and can be expanded to the full ranking.
+
+
 ## [1.6.0] - 2026-12-07
 
 ### Changed

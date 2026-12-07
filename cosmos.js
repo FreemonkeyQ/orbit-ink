@@ -341,9 +341,21 @@
     const source=window.OrbitRules?.waypoints;if(!source?.length)return false;
     if(source===model.source)return true;
     model.source=source;model.points=source.map(p=>pt([p.x,p.y,p.z]));model.legs=window.OrbitRules.legs;
-    const x=unit([-.77,.59,-.005]),outer=unit(model.points.at(-1).hi);let y=unit(cross(x,outer));
-    if(y[1]>0)y=mul(y,-1);
-    model.chart=[x,y,cross(x,y)];return true;
+    // Top-down chart: look straight down the ecliptic pole so the solar system reads
+    // as a true orbital-plane map. Rotate the flat chart to the one heading that makes
+    // the expedition's bounding box square, so the whole route stays legible.
+    const eps=23.4393*Math.PI/180,ce=Math.cos(eps),se=Math.sin(eps);
+    const flat=source.map(p=>[p.x,p.y*ce+p.z*se]);
+    let bestDeg=0,bestAspect=Infinity;
+    for(let deg=0;deg<180;deg+=1){
+      const t=deg*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+      let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+      for(const [x,y] of flat){const u=x*c+y*s,v=y*c-x*s;if(u<minX)minX=u;if(u>maxX)maxX=u;if(v<minY)minY=v;if(v>maxY)maxY=v;}
+      const aspect=Math.max((maxX-minX)/(maxY-minY||1),(maxY-minY)/(maxX-minX||1));
+      if(aspect<bestAspect){bestAspect=aspect;bestDeg=deg;}
+    }
+    const t=bestDeg*Math.PI/180,c=Math.cos(t),s=Math.sin(t),eq=(x,y)=>[x,y*ce,y*se];
+    model.chart=[eq(c,s),eq(-s,c),[0,-se,ce]];return true;
   }
   function legBasis(leg){const x=leg.unit,y=unit(cross(Math.abs(x[2])>.9?[0,1,0]:[0,0,1],x));return [x,y,cross(x,y)];}
   function activeLeg(p){
@@ -483,8 +495,12 @@
   }
   function cameraCommand(canvas,command,id){
     const s=scenes.get(canvas);if(!s?.center)return false;
+    const wasSolar=s.mode==='solar';
     if(command==='solar' || command==='solar-body' || command==='solar-route'){
-      s.mode='solar';s.threeD=false;s.isFit=false;s.free=false;
+      // The schematic star chart is an independent lens, not a step on the zoom ladder.
+      if(!wasSolar)beginFade(s);
+      s.camera=null;
+      s.mode='solar';s.view='solar';s.threeD=false;s.isFit=false;s.free=false;
       if(command==='solar')window.SolarMap.reset(s.solar);
       if(command==='solar-route'){
         const previous=s.solar.selected;s.solar.showRoute=!s.solar.showRoute;
@@ -492,11 +508,12 @@
         if(previous!=='all')window.SolarMap.select(s.solar,previous,true);
       }
       if(command==='solar-body')window.SolarMap.select(s.solar,id,true);
-      s.center=pt([0,0,0]);s.scale=1;
-    }else if(command==='body')inspect(s,id);
-    else if(command==='fit')fit(s,model.points);
-    else if(command==='out'||command==='in'){zoomAt(s,s.ox,s.oy,command==='out'?2:.5);return true;}
-    else if(['leg','reset','near','follow','leg3d','near3d'].includes(command)){
+      s.center=pt([0,0,0]);s.scale=1;s.requested=s.focusId;
+    }else if(command==='body'){
+      if(!wasSolar)beginFade(s);
+      s.camera=null;s.view='body';inspect(s,id);s.requested=s.focusId;
+    }else if(command==='out'||command==='in'){zoomAt(s,s.ox,s.oy,command==='out'?2:.5);return true;}
+    else if(['fit','system','leg','reset','near','follow','leg3d','near3d'].includes(command)){
       if(id!=null)s.focusId=id;
       s.target=s.members.find(m=>m.pilot.id===s.focusId);
       if(!s.target&&s.fleet?.pilots){
@@ -504,17 +521,112 @@
         if(pilot)s.target={pilot,position:physicalPosition(pilot)||where(pilot),distanceKm:0};
       }
       s.target||=s.members[0];
-      s.threeD=command.endsWith('3d');s.isFit=false;
-      s.mode=command.startsWith('near')?'near':'leg';s.free=false;s.yaw=s.pitch=0;legPose(s);
+      const pilot=s.target?.pilot;
+      if(pilot){const leg=activeLeg(pilot);s.leg=leg.from;s.next=leg.to;s.flightLeg=leg;
+        s.progress=clamp(pilot.legTravelKm!=null?pilot.legTravelKm/leg.distanceKm:pilot.progress||0,0,1);}
+      if(command==='leg3d'||command==='near3d'||s.reduced){
+        // 3D cannot interpolate with the flat chart, so a dimension change dissolves.
+        beginFade(s);s.camera=null;
+        s.threeD=command.endsWith('3d');s.isFit=false;s.mode=command.startsWith('near')?'near':'leg';
+        s.free=false;s.yaw=s.pitch=0;legPose(s);
+      }else startCameraTween(s,command==='reset'||command==='follow'?'leg':command);
+      s.requested=s.focusId;
     }else return false;
     displayMatrix(s);updateCameraUI(canvas,s);report(s);return true;
   }
   function pan(s,dx,dy){
     if(s.mode==='solar'){s.solar.panX+=dx;s.solar.panY+=dy;return;}
-    s.isFit=false;s.center=shift(s.center,mv(transpose(s.matrix),[-dx*s.scale,-dy*s.scale,0]));s.free=true;}
+    if(s.camera)return;
+    s.view=null;s.isFit=false;s.center=shift(s.center,mv(transpose(s.matrix),[-dx*s.scale,-dy*s.scale,0]));s.free=true;}
+  function legFitScale(s){
+    if(!s.flightLeg)return 1;
+    return s.flightLeg.distanceKm/(s.threeD?Math.hypot(s.w*.44,s.h*.21):Math.hypot(s.w*.36,Math.min(s.h*.23,s.w*.34)));
+  }
+  function poseOf(s){
+    return {scale:s.scale,center:s.center,base:s.base.map(row=>row.slice()),yaw:s.yaw,pitch:s.pitch};
+  }
+  // Rotations are interpolated as quaternions so a leg basis and the route chart can
+  // turn through any angle without the linear blend collapsing to a zero vector.
+  function basisQuat(m){
+    const [r11,r12,r13]=m[0],[r21,r22,r23]=m[1],[r31,r32,r33]=m[2],tr=r11+r22+r33;
+    if(tr>0){const k=Math.sqrt(tr+1)*2;return [(r32-r23)/k,(r13-r31)/k,(r21-r12)/k,k*.25];}
+    if(r11>r22&&r11>r33){const k=Math.sqrt(1+r11-r22-r33)*2;return [k*.25,(r12+r21)/k,(r13+r31)/k,(r32-r23)/k];}
+    if(r22>r33){const k=Math.sqrt(1+r22-r11-r33)*2;return [(r12+r21)/k,k*.25,(r23+r32)/k,(r13-r31)/k];}
+    const k=Math.sqrt(1+r33-r11-r22)*2;
+    return [(r13+r31)/k,(r23+r32)/k,k*.25,(r21-r12)/k];
+  }
+  function quatBasis([x,y,z,w]){
+    return [
+      [1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)],
+      [2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)],
+      [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]
+    ];
+  }
+  function slerpBasis(a,b,e){
+    const qa=basisQuat(a);let qb=basisQuat(b);
+    let d=qa[0]*qb[0]+qa[1]*qb[1]+qa[2]*qb[2]+qa[3]*qb[3];
+    if(d<0){qb=qb.map(v=>-v);d=-d;}
+    let ta,tb;
+    if(d>.9995){ta=1-e;tb=e;}
+    else{const th=Math.acos(Math.min(1,d)),sn=Math.sin(th);ta=Math.sin((1-e)*th)/sn;tb=Math.sin(e*th)/sn;}
+    return quatBasis(qa.map((v,i)=>v*ta+qb[i]*tb));
+  }
+  // Dissolve from the last painted frame while the new view draws underneath. The
+  // schematic chart and the physical route have no shared projection, so a dissolve is
+  // the only seam that does not snap; the physical presets instead fly one camera.
+  function beginFade(s){
+    if(s.reduced||!s.canvas)return;
+    try{
+      const snap=document.createElement('canvas');
+      snap.width=s.canvas.width;snap.height=s.canvas.height;
+      snap.getContext('2d').drawImage(s.canvas,0,0);
+      s.fade={image:snap,start:performance.now(),duration:420};
+    }catch{s.fade=null;}
+  }
+  function solarPoints(){
+    const end=route.findIndex(p=>p.name==='日球层顶');
+    return model.points.slice(0,end>0?end:Math.min(16,model.points.length));
+  }
+  // Every preset is the same physical chart seen from a different height. Only the
+  // schematic star chart is a different projection, so it alone needs a dissolve.
+  function presetPose(s,view){
+    s.mode='map';s.threeD=false;s.base=model.chart;s.yaw=0;s.pitch=0;
+    if(view==='fit'){fit(s,model.points);return;}
+    if(view==='system'){fit(s,solarPoints());return;}
+    if(view==='leg'){fit(s,s.flightLeg?[model.points[s.flightLeg.from],model.points[s.flightLeg.to]]:model.points);return;}
+    const p=s.target?.pilot;
+    s.center=s.target?.position||(p?physicalPosition(p)||where(p):model.points[0]);
+    s.scale=nearScale(s.flightLeg||activeLeg(p||{}));
+    s.free=false;
+  }
+  function startCameraTween(s,view){
+    if(view==='solar')return;
+    if(s.mode==='solar'||s.reduced||!s.canvas){
+      beginFade(s);s.camera=null;
+      s.threeD=false;s.free=false;s.yaw=s.pitch=0;
+      presetPose(s,view);s.view=view;report(s);return;
+    }
+    const from=poseOf(s);
+    beginFade(s);
+    s.threeD=false;s.free=false;s.yaw=0;s.pitch=0;
+    presetPose(s,view);s.view=view;
+    s.camera={from,to:poseOf(s),start:performance.now(),duration:420};
+  }
+  function applyCameraTween(s){
+    const tw=s.camera;if(!tw)return;
+    const k=clamp((performance.now()-tw.start)/tw.duration,0,1),e=smooth(k),a=tw.from,b=tw.to;
+    s.scale=Math.exp(mix(Math.log(Math.max(1e-30,a.scale)),Math.log(Math.max(1e-30,b.scale)),e));
+    s.center=shift(a.center,mul(diff(b.center,a.center),e));
+    s.base=slerpBasis(a.base,b.base,e);
+    s.yaw=mix(a.yaw,b.yaw,e);s.pitch=mix(a.pitch,b.pitch,e);
+    if(k>=1)s.camera=null;
+    report(s);
+  }
   function zoomAt(s,x,y,multiple){
     if(s.mode==='solar'){window.SolarMap.zoomAt(s.solar,x,y,1/multiple);report(s);return;}
-    s.isFit=false;const prev=s.scale,min=s.mode==='body'?s.bodySize/(s.focal*.76):.00012;
+    // One continuous camera: the wheel takes over from any running preset fly-to.
+    s.camera=null;s.view=null;s.isFit=false;
+    const prev=s.scale,min=s.mode==='body'?s.bodySize/(s.focal*.76):.00012;
     s.scale=clamp(prev*multiple,min,1e21);
     s.center=shift(s.center,mv(transpose(s.matrix),[(x-s.ox)*(prev-s.scale),(y-s.oy)*(prev-s.scale),0]));
     s.free=true;report(s);
@@ -597,24 +709,39 @@
   }
   function scene(canvas,w,h,state){
     let s=scenes.get(canvas);
-    if(!s){s={mode:'solar',solar:window.SolarMap.create(),center:pt([0,0,0]),scale:1,threeD:false,free:false,base:I,matrix:I,yaw:0,pitch:0,tracks:new Map(),members:[],hits:[]};scenes.set(canvas,s);bind(canvas,s);}
+    if(!s){s={canvas,mode:'map',view:'system',positioned:false,solar:window.SolarMap.create(),center:pt([0,0,0]),scale:1,threeD:false,free:false,base:I,matrix:I,yaw:0,pitch:0,tracks:new Map(),members:[],hits:[],camera:null,fade:null};scenes.set(canvas,s);bind(canvas,s);}
     const resized=s.w!==w||s.h!==h;
     s.w=w;s.h=h;s.focal=Math.max(h*.95,180);s.ox=w*.50;s.oy=h*.47;s.near=6371/Math.min(w*.48,h*.72);
     s.fleet=state.fleet;s.reduced=state.reducedMotion;s.selfId=s.fleet?.selfId??'local';s.ownerId=s.fleet?.ownerId;
     const roster=s.fleet?.pilots;
     const pilots=Array.isArray(roster)?roster:roster?Object.values(roster):[{...state,id:'local',name:state.ship?.name||'我的飞船',rank:state.rank||1}];
     const focus=s.fleet?.focusId||s.fleet?.focus||s.selfId;
-    if(s.requested!==focus){if(s.requested!=null && s.mode!=='solar'){s.mode='leg';s.threeD=false;s.free=false;s.yaw=s.pitch=0;}s.requested=focus;s.focusId=focus;}
+    const firstScene=s.requested===undefined;
+    const focusChanged=s.requested!==focus;
+    if(focusChanged){s.requested=focus;s.focusId=focus;}
     const now=performance.now(),visible=observedFleet(s,pilots,s.focusId,displayLimit(state.nearbyLimit));
     s.members=visible.map(m=>({pilot:m.pilot,distanceKm:m.distanceKm,position:track(s,m.pilot,now)}));
     const ids=new Set(s.members.map(m=>m.pilot.id));for(const k of s.tracks.keys())if(!ids.has(k))s.tracks.delete(k);
     s.target=s.members[0];s.shown=[];
+    const pilot=s.target?.pilot;
+    if(pilot){const leg=activeLeg(pilot);s.leg=leg.from;s.next=leg.to;s.flightLeg=leg;
+      s.progress=clamp(pilot.legTravelKm!=null?pilot.legTravelKm/leg.distanceKm:pilot.progress||0,0,1);}
     if(s.mode==='near'&&s.free&&s.previousPilot===s.target?.pilot.id&&s.previousPosition&&s.target){
       s.center=shift(s.center,diff(s.target.position,s.previousPosition));
     }
     s.previousPilot=s.target?.pilot.id;s.previousPosition=s.target?.position;
-    if(s.mode==='leg'||s.mode==='near')legPose(s);
-    else if(resized&&s.mode==='map'&&s.isFit)fit(s,model.points);
+    // Only a controlled-ship change while already following a leg re-frames to the new
+    // leg. Overview views stay put, and the first load opens on the solar-system chart.
+    if(focusChanged&&!firstScene&&s.view==='leg'&&!s.camera)startCameraTween(s,'leg');
+    else if(s.mode==='leg'||s.mode==='near')legPose(s);
+    else if(s.mode==='map'){
+      // Open on the top-down ecliptic overview so every planet is in frame; the other
+      // presets are static fits, re-fit when the viewport changes.
+      if(!s.positioned){s.positioned=true;fit(s,solarPoints());}
+      else if(s.view==='near'&&!s.free&&s.target){s.center=s.target.position;s.scale=nearScale(s.flightLeg||activeLeg(s.target.pilot));}
+      else if(resized&&(s.isFit||s.view==='system'))fit(s,s.view==='system'?solarPoints():model.points);
+    }
+    applyCameraTween(s);
     displayMatrix(s);s.hits=[];return s;
   }
   function line(c,a,b,color,width=1,dash=[]){
@@ -685,10 +812,14 @@
       }
       return {objects,labels};
     }
+    // One continuous chart: every on-screen waypoint is a body whose rendered size
+    // follows the camera height, so the leg view, the solar system and the whole route
+    // are the same picture at different zooms instead of separate card layouts.
+    const fit=legFitScale(s),grow=clamp(Math.pow(fit/s.scale,.32),.3,140),base=s.w<500?70:110;
     const stations=model.points.map((p,i)=>({i,p:camPoint(s,p),...project(s,camPoint(s,p))})).filter(p=>onScreen(s,p,30));
-    for(const cluster of group(stations,s.mode==='near'?27:22)){
-      const a=cluster[0],r=cluster.length===1?(s.w<500?11:18):12;
-      if(s.mode!=='near'||a.i!==s.leg)objects.push(setPiece(s,a.i,a.p,r/a.f));
+    for(const cluster of group(stations,22)){
+      const a=cluster[0],r=clamp(base*grow,s.w<500?6:8,Math.max(s.w,s.h)*1.2);
+      objects.push(setPiece(s,a.i,a.p,r/a.f));
       labels.push({...a,r,cluster:cluster.map(p=>p.i)});
     }
     return {objects,labels};
@@ -853,7 +984,7 @@
   function scaleBar(c,s){
     const desired=s.scale*(s.w<500?65:95),u=desired>=ly*.05?ly:desired>=au*.09?au:1;
     const power=10**Math.floor(Math.log10(desired/u)),f=desired/(u*power);
-    const ruler=!s.threeD&&s.mode==='near'?s.ruler:null;
+    const ruler=!s.threeD?s.ruler:null;
     const nice=ruler?.step??(f>=5?5:f>=2?2:1)*power*u,x=clamp(s.w*.027,15,46),y=s.w<500?81:87;
     const right=x+nice/s.scale;
     label(c,ruler?nearLength(nice):formatLength(nice),x,y-9,'#d9e9ef','10px monospace');line(c,{x,y},{x:right,y},'#b2c8d2');line(c,{x,y:y-3},{x,y:y+1},'#b2c8d2');
@@ -916,7 +1047,7 @@
   }
   function trackMarks(c,s){
     const wake=s.wake,p=s.target?.pilot;
-    if(!wake || !p || p.phase!=='playing' || s.mode==='map')return;
+    if(!wake || !p || p.phase!=='playing' || s.scale>legFitScale(s)*4)return;
     const now=p.simElapsed??p.elapsed,ship=project(s,camPoint(s,s.target.position));
     let closest=ship;
     for(let j=wake.points.length-1;j>=0;j--){
@@ -959,7 +1090,7 @@
   function flightSprite(c,s,m,t){
     const pilot=m.pilot,dir=mv(s.matrix,activeLeg(pilot).unit);
     const angle=Math.atan2(dir[1],dir[0])+(pilot.drivePhase==='brake'?Math.PI:0);
-    const base=s.mode==='near'?clamp(s.w*.39,125,380)*nearScale(s.flightLeg)/s.scale:s.mode==='map'?23:clamp(s.w*.136,57,153)*clamp((s.legScale/s.scale)**.30,.6,2.1);
+    const base=s.mode==='near'?clamp(s.w*.39,125,380)*nearScale(s.flightLeg)/s.scale:s.mode==='map'?clamp(200*Math.pow(legFitScale(s)/s.scale,.28),18,Math.min(s.w,s.h)*.92):clamp(s.w*.136,57,153)*clamp((s.legScale/s.scale)**.30,.6,2.1);
     m.size=Math.min(base,Math.max(s.w,s.h)*1.8);
     const ship=pilot.artUrl&&pilot.ship?.artUrl!==pilot.artUrl?{...pilot.ship,artUrl:pilot.artUrl}:pilot.ship||window.Hangar.defaultShip();
     c.save();if(pilot.online===false)c.globalAlpha=.54;
@@ -995,17 +1126,22 @@
     }else updateDrift(s,t,1,0,false);
     field(c,s.w,s.h,t,s.skyPanX,s.skyPanY,s.drift);
     routeLines(c,s);filmLandmarks(c,s,t);
-    if(s.mode==='near')localRuler(c,s);
+    const fit=legFitScale(s);
+    s.ruler=null;
+    if(s.scale<fit*1.5)localRuler(c,s);
     recordWake(s);trackMarks(c,s);
     const lead=primaryContact(s);
     if(lead)flightSprite(c,s,lead,t);
-    shipTag(c,s,lead);drawBadges(c,s,otherCards(c,s,lead));scaleBar(c,s);
+    shipTag(c,s,lead);
+    const cards=otherCards(c,s,lead),badge=clamp((Math.log10(Math.max(1e-30,s.scale))-Math.log10(Math.max(1e-30,fit)))/1.3,0,1);
+    if(cards.length&&badge>.02){c.save();c.globalAlpha=badge;drawBadges(c,s,cards);c.restore();}
+    scaleBar(c,s);
   }
   function updateCameraUI(canvas,s) {
     if(canvas.id!=='space')return;
     const mode=s.threeD && s.mode!=='body'?s.mode+'3d':s.mode;
     const selected=s.solar.selected, show=s.solar.showRoute;
-    const key=mode+'/'+selected+'/'+show;
+    const key=mode+'/'+selected+'/'+show+'/'+(s.view||'');
     const picker=document.querySelector('.fk-view-picker');
     if(key===s.uiKey && picker===s.uiPicker)return;
     s.uiKey=key;s.uiPicker=picker;
@@ -1036,25 +1172,22 @@
       button.setAttribute('aria-pressed',String(!show));
     }
     if(picker){
-      const current=mode==='map'?'fit':mode.startsWith('near')?'near':mode.startsWith('leg')?'leg':mode;
+      const current=s.mode==='map'?(s.view||''):mode.startsWith('near')?'near':mode.startsWith('leg')?'leg':mode;
       let title=mode==='body'?'天体检视':'视角';
       for(const el of picker.querySelectorAll('[data-mode]')){
         const active=el.dataset.mode===current;el.setAttribute('aria-pressed',String(active));
-        if(active)title=solar?'视角':el.textContent;
+        if(active)title=el.textContent;
       }
       picker.querySelector('summary span').textContent=title;
     }
   }
-  function render(canvas,state={}){
-    const [c,w,h]=setup(canvas);if(w<2||h<2)return;const t=state.reducedMotion?0:state.time||0;
-    if(!readModel()){field(c,w,h,t);return;}
-    const s=scene(canvas,w,h,state);
-    updateCameraUI(canvas,s);
+  function paint(c,s,t){
     if(s.mode==='solar'){
       s.backend='Canvas 2.5D';
       window.SolarMap.draw(c,s,t,field,route,planBadges,drawBadges,starField,updateDrift);return;
     }
     if(!s.threeD){film(c,s,t);return;}
+    const w=s.w,h=s.h;
     field(c,w,h,t,s.yaw*w*.26,s.pitch*h*.20);
     routeLines(c,s);
     const {objects,labels}=stageBodies(s),lead=primaryContact(s);
@@ -1078,6 +1211,18 @@
     if(window.Universe3D)s.backend=window.Universe3D.draw(c,s,objects,(ctx,i,x,y,r)=>body(ctx,i,x,y,r));
     else for(const o of objects){const q=project(s,o.p);if(o.ship)window.Hangar.draw(c,o.ship,q.x,q.y,o.r*2*q.f,-.28);else body(c,o.id,q.x,q.y,q.f*o.r);}
     labelBodies(c,s,labels);shipTag(c,s,lead);drawBadges(c,s,cards,true);scaleBar(c,s);
+  }
+  function render(canvas,state={}){
+    const [c,w,h]=setup(canvas);if(w<2||h<2)return;const t=state.reducedMotion?0:state.time||0;
+    if(!readModel()){field(c,w,h,t);return;}
+    const s=scene(canvas,w,h,state);
+    updateCameraUI(canvas,s);
+    paint(c,s,t);
+    if(s.fade){
+      const k=clamp((performance.now()-s.fade.start)/s.fade.duration,0,1);
+      c.save();c.globalAlpha=1-smooth(k);c.drawImage(s.fade.image,0,0,w,h);c.restore();
+      if(k>=1)s.fade=null;
+    }
   }
   function cameraInfo(canvas){
     const s=scenes.get(canvas);if(!s?.center)return null;

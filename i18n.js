@@ -64,6 +64,16 @@
     '隐藏界面': 'Hide interface',
     '显示界面': 'Show interface',
     '共享空域排行榜': 'Shared airspace leaderboard',
+    '排行榜': 'Leaderboard',
+    '完整排名': 'Full ranking',
+    '展开舰队排行榜': 'Expand fleet leaderboard',
+    '折叠舰队排行榜': 'Collapse fleet leaderboard',
+    '折叠排行榜': 'Collapse leaderboard',
+    '等待舰队数据…': 'Waiting for fleet data…',
+    '实时同步': 'Live',
+    '重新连接中 · 排名待更新': 'Reconnecting · ranking updating',
+    '共享航线离线 · 等待恢复': 'Shared route offline · waiting to recover',
+    '本机试飞排名': 'Local practice ranking',
 
     // HUD
     '我的航速': 'My speed',
@@ -92,6 +102,7 @@
     '三维近景': '3D close-up',
     '远征全图': 'Full expedition map',
     '视角': 'View',
+    '星图': 'Star chart',
 
     // Instruments
     '飞行概况': 'Flight overview',

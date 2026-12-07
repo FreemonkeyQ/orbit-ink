@@ -133,8 +133,7 @@ function shipPanel(){
  $('ship-stats').innerHTML=rows.map(([name,v,val,color])=>'<div class="stat-row"><span>'+name+'</span><div class="stat-track"><b style="width:'+Math.round(v*100)+'%;background:'+color+'"></b></div><strong>'+val+'</strong></div>').join('');
  scheme();
 }
-const regionEnds=['奥尔特云','银河系边缘','本星系群边缘'].map(name=>route.findIndex(p=>p.name===name));
-const region = i => i<=regionEnds[0]?'SOL SYSTEM':i<=regionEnds[1]?'MILKY WAY':i<=regionEnds[2]?'LOCAL GROUP':'DEEP UNIVERSE';
+const region = i => i<=5?'SOL SYSTEM':i<=9?'OUTER SYSTEM':'KUIPER BELT';
 const restoreButton=document.createElement('button');
 restoreButton.className='sky-tool sky-restore';restoreButton.textContent='显示界面';restoreButton.hidden=true;
 $('deck').append(restoreButton);restoreButton.onclick=()=>setImmersive(false);
@@ -152,7 +151,7 @@ function openSystem(panel){
  if(panel==='menu')$('change-view').lastElementChild.textContent=C.cameraInfo(stage)?.dimensionality==='3D'?'返回 2.5D 星空':'切换至 3D 环绕';
 }
 $('change-view').onclick=()=>{
- const mode=C.cameraInfo(stage)?.dimensionality==='3D'?'solar':'leg3d';
+ const mode=C.cameraInfo(stage)?.dimensionality==='3D'?'fit':'leg3d';
  systems.close();C.cameraCommand(stage,mode,world?net.focusId():practiceFocus);
 };
 $('open-menu').onclick=()=>openSystem('menu');
@@ -324,6 +323,7 @@ function hud(){
  const pilots=roster();
  if(!world && netStatus==='offline' && rememberVisits(pilots))persist();
  if(!world&&systems.open&&!$('fleet-panel').hidden)net?.refresh();
+ if(!world&&net?.leaderboard?.())net.refresh();
  const cameraId=world?net.focusId():practiceFocus;
  const focus=pilots.find(p=>p.id===cameraId && p.id!==currentId());
  const target=focus||state, i=target.index, targetLeg=L.activeLeg(target), next=route[targetLeg?.to];
