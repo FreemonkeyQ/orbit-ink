@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-07
+
+### Changed
+
+- **A ship must be a closed hull.** Strokes are rasterised and flooded from the border; if no
+  inside area is enclosed, the sketch is rejected. A single line or an open arc no longer counts.
+- **Hull shape matters far more.** Cruise settings now spread from 32% to 132% of the standard
+  ship instead of 48% to 124%, so a blunt hull and a long pointed one fly visibly different
+  races. The standard ship's measured 17 km/s baseline is unchanged.
+- **A flying ship can be re-hulled in place.** Swapping the design used to send the ship back to
+  the start; it now keeps its position, elapsed time and permanent boost and only changes the
+  design-derived performance. Works on both backends and in practice mode.
+- **Refinement is started by a button, runs in the background, and equips itself.** The sketch
+  and the refined look sit side by side; when refinement finishes the hull is equipped after a
+  brief pause (or immediately if the bench was closed while it ran).
+- **Equipping requires a refined look when a refinement service is available.** With the service
+  off — the default, and the Worker — the hand-drawn hull is used instead, so the game stays
+  playable.
+
+
 ## [1.5.0] - 2026-12-07
 
 ### Changed
@@ -157,7 +177,8 @@ First open-source release.
   model quota by accident. `codex` and `openai` remain available.
 - `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
 
-[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.3...v1.4.0
 [1.3.3]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.2...v1.3.3

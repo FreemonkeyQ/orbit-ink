@@ -625,12 +625,9 @@ function editShip(creating=false) {
   }
   if(currentId()!==id)throw new Error('当前操控已切换，请在机库重新选择这艘船。');
   if(active && !state.result){
+   // Swapping a hull mid-flight keeps the ship where it is; nothing is re-flown.
    const unchanged=ship.type===design.type && ship.name===design.name && ship.artId===design.artId && JSON.stringify(ship.strokes)===JSON.stringify(design.strokes);
    if(unchanged)return true;
-   if(!await confirmReturnForDesign())return false;
-   const prior=state;
-   if(world && !await remoteAction('return'))throw new Error('返航未完成，请重试。');
-   record('return',prior);
   }
   if(world){
    pendingDesigns.set(id,design);

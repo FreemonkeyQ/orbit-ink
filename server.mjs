@@ -400,15 +400,25 @@ async function action(req,res) {
     if (!allowed.includes(p.phase)) throw error(409,'当前飞行状态不能执行此操作。');
   };
   switch (value.type) {
-    case 'launch':
-    case 'design': {
+    case 'launch': {
       transition(['ready','win','loss']);
       const ship=value.ship===undefined ? p.ship : await art.attach(owner.id,canonShip(value.ship),value.ship);
       synchronizeWorld();
       transition(['ready','win','loss']);
       p.state=freshState(p.id,ship,p.state.pulseBonusKmS); p.ship=ship;
-      p.phase=value.type==='launch' ? 'playing' : 'ready';
-      p.startedAt=value.type==='launch' ? Date.now() : 0;
+      p.phase='playing'; p.startedAt=Date.now();
+      break;
+    }
+    case 'design': {
+      const ship=value.ship===undefined ? p.ship : await art.attach(owner.id,canonShip(value.ship),value.ship);
+      if(['playing','paused'].includes(p.phase)){
+        // Swap the hull in place. Position, elapsed time and permanent boost all stay.
+        p.ship=ship;
+        rules.applyAction(p.state,p.id,{type:'design',...hangar.stats(ship)},{tick:p.state.tick});
+      }else{
+        transition(['ready','win','loss']);
+        p.state=freshState(p.id,ship,p.state.pulseBonusKmS); p.ship=ship; p.phase='ready'; p.startedAt=0;
+      }
       break;
     }
     case 'boost': {

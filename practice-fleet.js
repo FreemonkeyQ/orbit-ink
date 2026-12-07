@@ -134,8 +134,15 @@
     }
     function equip(ship) {
       const row=prepareCurrent();
-      row.state=fresh(row.id,ship,row.state.pulseBonusKmS);row.ship=ship;
-      row.phase='ready';row.at=Date.now();row.startedAt=0;
+      if(row.phase==='playing'||row.phase==='paused'){
+        // Swap the hull in place: the ship keeps every kilometre it has already flown.
+        row.ship=ship;
+        rules.applyAction(row.state,row.id,{type:'design',...hangar.stats(ship)},{tick:row.state.tick});
+        row.at=Date.now();
+      }else{
+        row.state=fresh(row.id,ship,row.state.pulseBonusKmS);row.ship=ship;
+        row.phase='ready';row.at=Date.now();row.startedAt=0;
+      }
       changed(row.id);
     }
     function launch() {

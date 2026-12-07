@@ -70,9 +70,11 @@ function speedCeilingKmS(index) {
 }
 function cruiseSpeedKmS(design,index) {
   const nominal=index===lunarLegIndex?384400/flightReferences.apollo11CoastSeconds:flightReferences.voyager1HeliocentricKmS;
-  // The standard shuttle retains its measured-mission baseline. Hull geometry
-  // allocates the game's propulsion hardware across a wider range of cruise settings.
-  return nominal*(.48+.52*(design.speed-8)/13.6);
+  // The standard shuttle sits at design speed 21.6 and must keep its measured 17 km/s baseline.
+  // Hull geometry then spreads cruise settings much wider either side, so a blunt hull and a
+  // long pointed one fly visibly different races rather than nearly the same one.
+  const k=1+.05*(design.speed-21.6);
+  return nominal*Math.max(.3,Math.min(1.6,k));
 }
 function pulseCeilingKmS(design,index) {
   return speedCeilingKmS(index);
@@ -163,13 +165,16 @@ function valid(n,lo,hi){return Number.isFinite(n)&&n>=lo&&n<=hi;}
 function validateAction(s,id,action) {
   if(!action||typeof action!=='object'||id!==s.selfId)return false;
   if(action.type==='restart')return s.phase!=='playing';
+  // A hull can be swapped in place while flying or paused. The flight keeps its position,
+  // elapsed time and permanent boost; only the design-derived performance changes.
+  if(action.type==='design')return (s.phase==='playing'||s.phase==='paused') &&
+    valid(action.speed,8,28) && valid(action.efficiency,0,100)&&valid(action.stability,0,100);
   if(s.phase!=='playing')return false;
   if(action.type==='boost'){
     const count=action.count===undefined?1:action.count;
     return Number.isInteger(count)&&count>=1&&count<=100&&boostBlock(s)===null;
   }
-  return action.type==='design' && s.tick===s.startTick && !s.pulseCount &&
-    valid(action.speed,8,28) && valid(action.efficiency,0,100)&&valid(action.stability,0,100);
+  return false;
 }
 // Retained for saved clients. One reference second always elapses per real second.
 function recommendedTimeScale(){return 1;}

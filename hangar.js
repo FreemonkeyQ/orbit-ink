@@ -32,6 +32,48 @@
   }
 
   // Rasterise a column profile so metrics depend on the outline, regardless of input sampling rate.
+  // A ship has to be a closed hull. Rasterise the strokes, flood from the border, and any area
+  // the fill cannot reach is enclosed. A single line or an open arc encloses nothing.
+  function encloses(strokes, box) {
+    const N = 64, span = Math.max(box.width, box.height) || 1, scale = N / span;
+    const gw = Math.max(2, Math.round(box.width * scale)), gh = Math.max(2, Math.round(box.height * scale));
+    const grid = new Uint8Array(gw * gh);
+    const put = (x, y) => {
+      const gx = Math.round((x - box.left) * scale), gy = Math.round((y - box.top) * scale);
+      if (gx >= 0 && gy >= 0 && gx < gw && gy < gh) grid[gy * gw + gx] = 1;
+    };
+    for (const stroke of strokes) {
+      const pts = stroke.points;
+      for (let i = 0; i < pts.length; i++) {
+        const [x, y] = pts[i], [px, py] = pts[Math.max(0, i - 1)];
+        const steps = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) * scale));
+        for (let k = 0; k <= steps; k++) put(px + (x - px) * k / steps, py + (y - py) * k / steps);
+      }
+    }
+    // Thicken the wall by one cell so diagonal segments do not leave a gap the fill can leak through.
+    const wall = grid.slice();
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      if (!grid[y * gw + x]) continue;
+      if (x > 0) wall[y * gw + x - 1] = 1;
+      if (x < gw - 1) wall[y * gw + x + 1] = 1;
+      if (y > 0) wall[(y - 1) * gw + x] = 1;
+      if (y < gh - 1) wall[(y + 1) * gw + x] = 1;
+    }
+    const seen = new Uint8Array(gw * gh), stack = [];
+    const push = i => { if (!wall[i] && !seen[i]) { seen[i] = 1; stack.push(i); } };
+    for (let x = 0; x < gw; x++) { push(x); push((gh - 1) * gw + x); }
+    for (let y = 0; y < gh; y++) { push(y * gw); push(y * gw + gw - 1); }
+    while (stack.length) {
+      const i = stack.pop(), x = i % gw, y = (i - x) / gw;
+      if (x > 0) push(i - 1);
+      if (x < gw - 1) push(i + 1);
+      if (y > 0) push(i - gw);
+      if (y < gh - 1) push(i + gw);
+    }
+    let inside = 0;
+    for (let i = 0; i < wall.length; i++) if (!wall[i] && !seen[i]) inside++;
+    return inside >= Math.max(20, Math.round(gw * gh * .02));
+  }
   function measure(strokes) {
     const box = bounds(strokes);
     if (!(box.width > 0 && box.height > 0)) return { box, valid: false };
@@ -65,7 +107,8 @@
     const fineness = Math.min(1, box.width / box.height / 3.6);
     const mid = Math.max(...spans) || 1;
     const taper = Math.max(0, 1 - spans.slice(-5).reduce((a, b) => a + b, 0) / (5 * mid));
-    const valid = pathLength >= 42 && box.width >= 20 && box.height >= 14 && fill > 0.075;
+    const closed = encloses(strokes, box);
+    const valid = pathLength >= 42 && box.width >= 20 && box.height >= 14 && fill > 0.075 && closed;
     return {
       box, valid,
       speed: Math.round((8 + 13 * fineness + 7 * taper) * 10) / 10,
@@ -458,28 +501,25 @@
       referenceSource = sameDesign(source, draft) ? draft : null;
       artError = '';
       rememberJob();
-      if (autoPending && creating && job.status !== 'running') {
-        autoPending = false;
-        autoEquip(job.status === 'ready' ? {artId:job.artId, artUrl:job.artUrl} : null);
-        return;
-      }
+      if (job.status === 'ready') scheduleEquip();
+
       if (!closed) render();
     }
     async function check() {
-      if (!job?.id || closed) return;
+      if (!job?.id) return;
       const id = job.id;
       try {
         const response = await api('jobs/' + encodeURIComponent(id));
-        if (closed || id !== job?.id) return;
+        if (id !== job?.id) return;
         loadJob(original, response.job);
         if (job?.status === 'running') polling = setTimeout(check, 2200);
       } catch (error) {
-        if (closed || id !== job?.id) return;
+        if (id !== job?.id) return;
         if (error.status === 404) {
           loadJob(original, {...job, status:'failed', message:'上次生成记录已过期，可以重新生成。'});
         } else {
           artError = '暂时无法同步，正在重连…';
-          render();
+          if (!closed) render();
           polling = setTimeout(check, 5500);
         }
       }
@@ -533,41 +573,29 @@
     // Refinement is skipped whenever the art service is unavailable, so the drawing still
     // ships as-is. Only applies to a new ship: editing an existing one keeps the manual path,
     // because equipping a ship that is already flying asks the player to confirm a return.
-    function scheduleAuto() {
-      clearTimeout(autoTimer);
-      autoPending = false;
-      artControls();
-      if (!creating || closed || !isCustom(draft) || !geometry(draft).valid) return;
-      autoTimer = setTimeout(() => {
-        runAuto().catch(error => {
-          if (!closed) output.textContent = error?.message || '自动精绘未完成，可手动装配。';
-        });
-      }, 1500);
+    // Refinement is started by the button. When it finishes the hull is equipped by itself,
+    // whether the bench is open or was closed while it ran. An open bench shows the sketch and
+    // the result side by side for a moment first.
+    let equipTimer = 0;
+    function scheduleEquip() {
+      clearTimeout(equipTimer);
+      if (job?.status !== 'ready' || !hasVersion()) return;
+      const look = { artId: job.artId, artUrl: job.artUrl };
+      if (closed) return equipNow(look);
+      equipTimer = setTimeout(() => equipNow(look), 1500);
     }
-    async function runAuto() {
-      if (closed || !creating || !isCustom(draft) || !geometry(draft).valid) return;
-      if (!capability) { try { await updateCapability(); } catch {} }
-      if (closed) return;
-      if (hasVersion() && job?.status === 'ready') return autoEquip({artId:job.artId, artUrl:job.artUrl});
-      if (!capability?.enabled) return autoEquip(null);
-      if (starting || job?.status === 'running') { autoPending = true; return; }
-      autoPending = true;
-      const submitted = await submitArt();
-      if (closed || !autoPending) return;
-      if (!submitted || artError) { autoPending = false; autoEquip(null); }
-    }
-    async function autoEquip(look) {
-      if (closed || save.disabled) return;
+    async function equipNow(look) {
+      if (save.disabled) return;
       const result = { ...draft, name: name.value.trim() || '我的飞行器', ...(look && hasVersion() ? look : null) };
-      output.textContent = look ? '精绘完成，正在装配并发射…' : '正在用手绘原稿装配并发射…';
+      if (!closed) output.textContent = '精绘完成，正在装配…';
       save.disabled = true;
       if (store) store.disabled = true;
       try {
-        const saved = await onSave(result, {launch:true});
+        const saved = await onSave(result, {launch: creating});
         if (!closed && saved !== false) closeEditor();
         else if (!closed) output.textContent = '飞船未保存，请重试。';
       } catch (error) {
-        output.textContent = error.message || '飞船保存失败，请重试。';
+        if (!closed) output.textContent = error.message || '飞船保存失败，请重试。';
       } finally {
         save.disabled = false;
         if (store) store.disabled = false;
@@ -721,14 +749,13 @@
     canvas.addEventListener('pointerup', e => {
       if (!active || e.pointerId !== active.id) return;
       append(point(e)); active = null;
-      scheduleAuto();
     });
     canvas.addEventListener('lostpointercapture', e => { if (active && e.pointerId === active.id) active = null; });
     canvas.addEventListener('keydown', e => {
       if (active && active.id !== 'keyboard') return;
       if (e.code === 'Space') {
         e.preventDefault(); if (e.repeat) return; keyboardCursor = true;
-        if (active) { active = null; scheduleAuto(); }
+        if (active) active = null;
         else begin(keyboardPoint.slice(), 'keyboard');
         render(); return;
       }
@@ -768,7 +795,6 @@
       if(sameDesign(original,draft))referenceSource=draft;
       if (draft.type === 'falcon' && !userNamed) name.value = initial.name;
       output.textContent = '';
-      scheduleAuto();
       render();
     }
     query('.hg-undo').addEventListener('click', undoLast);
@@ -781,7 +807,7 @@
       remember();
       artError = '';
       active = null; draft = { type: 'drawing', strokes: [] }; totalPoints = 0;
-      output.textContent = ''; scheduleAuto(); render();
+      output.textContent = ''; render();
     });
     function closeEditor() {
       if (stillGated()) { output.textContent = '先画出你的第一艘飞船。'; return; }
@@ -802,6 +828,7 @@
         canvas.focus(); return;
       }
       if (!name.value.trim()) { output.textContent = '请先为这架飞行器命名。'; name.focus(); return; }
+      if (capability?.enabled && !(hasVersion() && appearance)) { output.textContent = '先完成精绘，再装配。'; return; }
       const result = { ...draft, name: name.value.trim(), ...(hasVersion() ? appearance : null) };
       if (save.disabled) return;
       const launch = creating && e.submitter?.value === 'launch';
@@ -825,7 +852,7 @@
     window.addEventListener('orbit-fleet-status', updateCapability);
     function cleanUp() {
       if (closed) return;
-      closed=true;window.removeEventListener('orbit-fleet-status',updateCapability);window.removeEventListener('orbit-art-loaded',render);modelViewer?.destroy();clearTimeout(polling);clearTimeout(autoTimer);resize.disconnect(); cancelAnimationFrame(frame); dialog.remove();
+      closed=true;window.removeEventListener('orbit-fleet-status',updateCapability);window.removeEventListener('orbit-art-loaded',render);modelViewer?.destroy();if (!(job && job.status === 'running')) clearTimeout(polling);clearTimeout(equipTimer);resize.disconnect(); cancelAnimationFrame(frame); dialog.remove();
     }
     dialog.addEventListener('close', cleanUp, { once: true });
     dialog.showModal();
