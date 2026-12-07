@@ -748,7 +748,7 @@
   function contactBounds(s){
     return {left:6,right:s.w-6,top:Math.min(s.h*.20,s.w<510?145:109),bottom:s.h-Math.min(s.h*.20,s.w<510?132:115)};
   }
-  function badgePosition(pin,w,h,blocks,area){
+  function badgePosition(pin,w,h,blocks,area,prev){
     let best,score=Infinity;
     function test(x,y){
       x=clamp(x,area.left,Math.max(area.left,area.right-w));y=clamp(y,area.top,Math.max(area.top,area.bottom-h));
@@ -758,6 +758,10 @@
         const iw=Math.min(x+w,b.x+b.w+2)-Math.max(x,b.x-2),ih=Math.min(y+h,b.y+b.h+2)-Math.max(y,b.y-2);
         if(iw>0&&ih>0)cost+=iw*ih*(b.hard?500:2)+20;
       }
+      // Hysteresis. Candidates around a pin are often near-tied, so a ship drifting by a pixel
+      // would flip the label between two slots every few frames. Moving costs extra, which
+      // keeps a label still until a genuinely better slot exists.
+      if(prev)cost+=Math.hypot(x-prev.x,y-prev.y)*.35;
       if(cost<score){best={x,y,w,h,hard:true};score=cost;}
     }
     for(const gap of [8,34,66,110]){
@@ -775,6 +779,7 @@
   }
   function planBadges(c,s,items,blocks=[]){
     const area=contactBounds(s),cards=[],glyph=s.w<510?27:35;
+    const previous=s.badgeBoxes||new Map(),next=new Map();
     const titleFont='600 11px system-ui',dataFont='10px ui-monospace,monospace';
     for(const item of items){
       const {member}=item,p=member.pilot;
@@ -791,11 +796,13 @@
       const status=p.online===false?' · 离线':'';
       const detail=speedText(p.speed)+status+(item.deep?' · 深空':p.id===s.focusId?'':' · '+arrow+range);
       c.font=titleFont;let textWidth=c.measureText(title).width;c.font=dataFont;textWidth=Math.max(textWidth,c.measureText(detail).width);
-      const box=badgePosition(pin,Math.ceil(textWidth)+glyph+14,31,blocks,area);
+      const box=badgePosition(pin,Math.ceil(textWidth)+glyph+14,31,blocks,area,previous.get(p.id));
+      next.set(p.id,box);
       const card={...item,pin,offscreen,box,glyph,title,detail,titleFont,dataFont,cx:box.x+glyph*.5+3,cy:box.y+box.h*.5};
       cards.push(card);blocks.push(box);
       s.shown.push({id:p.id,x:item.pin.x,y:item.pin.y,viewX:card.cx,viewY:card.cy,box,distanceKm:distance,speed:p.speed||0,rank:p.rank,offscreen,count:1});
     }
+    s.badgeBoxes=next;
     return cards;
   }
   function drawBadges(c,s,cards,meshIcons=false){

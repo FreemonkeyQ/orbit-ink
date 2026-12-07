@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-07
+
+### Fixed
+
+- **Ship labels no longer flicker in the solar-system view.** A label's slot is chosen by
+  searching positions around the ship and keeping the cheapest. Candidates on opposite sides
+  were often near-tied, so a ship drifting by a pixel flipped the winner every few frames —
+  the label jumped about 150 px roughly seven times a second. A slot now costs extra to move
+  to, so a label stays put until a genuinely better slot exists. Measured before: 22 jumps in
+  215 frames, up to 153 px. After: 0 jumps, 0 px.
+- Two ships created from the default design no longer end up with the same name.
+
+
 ## [1.3.0] - 2026-12-07
 
 ### Added
@@ -92,7 +105,8 @@ First open-source release.
   model quota by accident. `codex` and `openai` remain available.
 - `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
 
-[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.1.0...v1.2.0
