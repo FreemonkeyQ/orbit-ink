@@ -584,8 +584,9 @@
     }catch{s.fade=null;}
   }
   function solarPoints(){
-    const end=route.findIndex(p=>p.name==='日球层顶');
-    return model.points.slice(0,end>0?end:Math.min(16,model.points.length));
+    // The inner planetary system: a closer stop between a leg and the full chart.
+    const end=route.findIndex(p=>p.name==='火星');
+    return model.points.slice(0,end>=0?end+1:model.points.length);
   }
   // Every preset is the same physical chart seen from a different height. Only the
   // schematic star chart is a different projection, so it alone needs a dissolve.
@@ -709,7 +710,7 @@
   }
   function scene(canvas,w,h,state){
     let s=scenes.get(canvas);
-    if(!s){s={canvas,mode:'map',view:'system',positioned:false,solar:window.SolarMap.create(),center:pt([0,0,0]),scale:1,threeD:false,free:false,base:I,matrix:I,yaw:0,pitch:0,tracks:new Map(),members:[],hits:[],camera:null,fade:null};scenes.set(canvas,s);bind(canvas,s);}
+    if(!s){s={canvas,mode:'map',view:'fit',positioned:false,solar:window.SolarMap.create(),center:pt([0,0,0]),scale:1,threeD:false,free:false,base:I,matrix:I,yaw:0,pitch:0,tracks:new Map(),members:[],hits:[],camera:null,fade:null};scenes.set(canvas,s);bind(canvas,s);}
     const resized=s.w!==w||s.h!==h;
     s.w=w;s.h=h;s.focal=Math.max(h*.95,180);s.ox=w*.50;s.oy=h*.47;s.near=6371/Math.min(w*.48,h*.72);
     s.fleet=state.fleet;s.reduced=state.reducedMotion;s.selfId=s.fleet?.selfId??'local';s.ownerId=s.fleet?.ownerId;
@@ -737,9 +738,9 @@
     else if(s.mode==='map'){
       // Open on the top-down ecliptic overview so every planet is in frame; the other
       // presets are static fits, re-fit when the viewport changes.
-      if(!s.positioned){s.positioned=true;fit(s,solarPoints());}
+      if(!s.positioned){s.positioned=true;fit(s,model.points);}
       else if(s.view==='near'&&!s.free&&s.target){s.center=s.target.position;s.scale=nearScale(s.flightLeg||activeLeg(s.target.pilot));}
-      else if(resized&&(s.isFit||s.view==='system'))fit(s,s.view==='system'?solarPoints():model.points);
+      else if(resized&&(s.isFit||s.view==='system'||s.view==='fit'))fit(s,s.view==='system'?solarPoints():model.points);
     }
     applyCameraTween(s);
     displayMatrix(s);s.hits=[];return s;
@@ -812,13 +813,18 @@
       }
       return {objects,labels};
     }
-    // One continuous chart: every on-screen waypoint is a body whose rendered size
-    // follows the camera height, so the leg view, the solar system and the whole route
-    // are the same picture at different zooms instead of separate card layouts.
+    // One continuous chart. Every body is drawn at its true relative radius: the
+    // largest planet is anchored to the zoom-derived size and the rest follow real
+    // ratios, so Jupiter dwarfs Mercury and Earth dwarfs the Moon at any zoom.
     const fit=legFitScale(s),grow=clamp(Math.pow(fit/s.scale,.32),.3,140),base=s.w<500?70:110;
+    const anchor=base*grow,jupiter=69911;
+    const physical=i=>{const id=route[i]?.artId;return id===sunArt?695700:(radii[id]||1200);};
     const stations=model.points.map((p,i)=>({i,p:camPoint(s,p),...project(s,camPoint(s,p))})).filter(p=>onScreen(s,p,30));
     for(const cluster of group(stations,22)){
-      const a=cluster[0],r=clamp(base*grow,s.w<500?6:8,Math.max(s.w,s.h)*1.2);
+      const a=cluster[0];
+      // Cap the Sun at twice Jupiter so it stays the largest body without swallowing
+      // the inner planets at overview scale.
+      const r=clamp(anchor*Math.min(physical(a.i),2*jupiter)/jupiter,s.w<500?.6:.9,Math.max(s.w,s.h)*1.2);
       objects.push(setPiece(s,a.i,a.p,r/a.f));
       labels.push({...a,r,cluster:cluster.map(p=>p.i)});
     }
