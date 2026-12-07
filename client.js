@@ -607,7 +607,8 @@ $('profile-skip').onclick=async()=>{
 };
 function editShip(creating=false) {
  if(garage.open)garage.close();
- const id=currentId(), source=creating ? {...H.defaultShip(),name:'新飞船 '+(ownedShips().length+1)} : pendingDesigns.get(id)||ship;
+ // A new ship starts as a blank board, never a template: the drawing is the whole point.
+ const id=currentId(), source=creating ? {type:'drawing',name:'新飞船 '+(ownedShips().length+1),strokes:[]} : pendingDesigns.get(id)||ship;
  let attempt;
  H.open(source,async (design,options)=>{
   if(creating){

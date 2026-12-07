@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-07
+
+### Changed
+
+- **A new ship opens on a blank board.** The design bench no longer pre-fills the default
+  template ship when you create one, including the first ship of a first visit. The board shows
+  its "start drawing" hint, and clear, undo, 3D preview and AI refinement stay unavailable until
+  the sketch is valid. Drawing is the point of the game, so a new ship starts with nothing on it.
+
+
 ## [1.3.1] - 2026-12-07
 
 ### Fixed
@@ -105,7 +115,8 @@ First open-source release.
   model quota by accident. `codex` and `openai` remain available.
 - `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
 
-[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.0...v1.2.1
