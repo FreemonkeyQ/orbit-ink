@@ -4,12 +4,42 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.7.0] - 2026-12-07
 
 ### Added
 
 - **A fleet leaderboard on the main screen.** A panel beside the chart lists pilots with their
   avatar, name and ship, ranked live, and can be expanded to the full ranking.
+- **Hull checks in CI.** The rasterised "closed hull" rule moved into `hull.js` and runs the
+  same way in the browser, the Node server and the Worker, with `npm run test:hull` covering
+  wide hulls, open arcs and 120 randomly wobbled closed shapes.
+
+### Changed
+
+- **Route stops sit at their live positions.** The tour uses JPL Horizons positions at the fixed
+  epoch instead of hand-placed points, so the Moon's distance and the opening chart match the
+  real solar system.
+- **The camera presets are distinct again.** "Solar system" frames the inner planets through
+  Mars, "full expedition" frames the whole route, and the chart opens on the full overview.
+  Bodies now use true relative radii (the Sun capped at twice Jupiter) instead of one size.
+- **The hosted Worker refines hulls with Workers AI.** FLUX.2 [klein] returns the edited hull as
+  a data URL, so no bucket is needed; the free tier applies and the game falls back to the
+  sketch when the token is absent.
+
+### Fixed
+
+- **Closed hulls near the drawing bounds were rejected.** Rounding pushed the extreme points one
+  cell outside the 64-cell raster, so the flood fill leaked and wide or flat ships failed with
+  "—" and could not be saved. Coordinates are now clamped into the grid.
+- **Storing a ship no longer needs a refinement and no longer launches it.** "Store in hangar"
+  saves the sketch immediately, cancels the pending auto-equip, and leaves the ship standing
+  by; the explicit "hand-drawn" choice is honoured instead of being blocked.
+- **A failed refinement no longer locks the bench.** A drawing can always be stored, and a
+  failed or unavailable refinement falls back to the hand-drawn hull instead of blocking the
+  launch.
+- **Language switching no longer reverts live labels.** The translator tracks its own output,
+  so programmatic updates survive (the sound button's `aria-label`/title now match its action),
+  and "观察 <ship>" is translated.
 
 
 ## [1.6.0] - 2026-12-07
