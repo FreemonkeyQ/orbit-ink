@@ -114,8 +114,8 @@
   }
 
   const artImages = new Map();
-  const artPattern = /^(?:\/api\/fleet\/art\/assets\/[0-9a-f-]{36}\.(?:png|jpe?g)|data:image\/jpeg;base64,[a-z0-9+/=]+)$/i;
-  // The Worker keeps no image store: the sketch is refined live and the finished JPEG stays in
+  const artPattern = /^(?:\/api\/fleet\/art\/assets\/[0-9a-f-]{36}\.(?:png|jpe?g)|data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+)$/i;
+  // The Worker keeps no image store: the sketch is refined live and the finished sprite stays in
   // this browser, keyed by the hull outline. Same strokes, same look, across reloads.
   const LOOKS_KEY = 'orbit-ink.looks.v1';
   function lookKey(ship) {
@@ -293,9 +293,7 @@
     const resumeDraft = query('.hg-recover');
     const artCache = () => 'orbit-ink.artwork.v1.' + (window.Fleet?.id() || 'local');
     let capability = null, job = null, original = null, appearance = null, referenceSource = null;
-    let handChoiceMade = false;
     let polling = 0, starting = false, closed = false, storedArt = null, artError = '';
-    let autoTimer = 0, autoPending = false;
     let mode = 'draw', modelViewer = null, lastMeshDraft = null, lastAppearance = null;
     let lastPredictionKey = '';
     const [departure, firstStop] = OrbitRules.waypoints;
@@ -395,16 +393,16 @@
       }
       artChoice.hidden = !ready;
       goDraw.hidden = eligible;
-      gen.hidden = !eligible || ready;
-      gen.disabled = !capability?.enabled || busy || ready;
-      gen.textContent = busy ? '精绘中…' : failed || artError ? '重试精绘' : '生成精绘';
+      gen.hidden = !eligible;
+      gen.disabled = !capability?.enabled || busy;
+      gen.textContent = busy ? '精绘中…' : ready ? '重新精绘' : failed || artError ? '重试精绘' : '生成精绘';
       gen.classList.toggle('is-busy', busy);
       resumeDraft.hidden = !storedArt?.ship || (exact && storedArt.job?.id === job?.id) || starting;
       provider.hidden = !eligible || ready || busy || !capability?.enabled;
       provider.textContent = capability?.provider === 'codex' ? '使用本机 Codex 额度'
         : capability?.provider === 'flux' ? '由 Cloudflare Workers AI 提供，免费额度内不计费' : '使用服务端图像 API，可能产生费用';
       let message;
-      if (ready) message = '选择要装配的外观';
+      if (ready) message = '精绘完成。满意就点下方按钮装配，不满意可重新精绘。';
       else if (starting) message = '正在提交草图…';
       else if (artError) message = artError;
       else if (busy) message = exact ? '正在精绘，可先关闭设计台。' : '上一张草图正在精绘。';
@@ -435,9 +433,8 @@
       job = next;
       referenceSource = sameDesign(source, draft) ? draft : null;
       artError = '';
-      if (job.status === 'ready' && !handChoiceMade && job.artUrl) appearance = {artId: job.artId, artUrl: job.artUrl};
+      if (job.status === 'ready' && job.artUrl) appearance = {artId: job.artId, artUrl: job.artUrl};
       rememberJob();
-      if (job.status === 'ready') scheduleEquip();
 
       if (!closed) render();
     }
@@ -476,58 +473,90 @@
     };
     artChoice.onclick = () => {
       if (hasVersion() && job?.status === 'ready') {
-        handChoiceMade = false;
         appearance = {artId:job.artId, artUrl:job.artUrl};
         render();
       }
     };
     handChoice.onclick = () => {
       appearance = null;
-      handChoiceMade = true;
-      clearTimeout(equipTimer);
       render();
     };
-    // Explicit guards rather than the button's own state: the auto flow runs before the AI
-    // panel has been refreshed, so `gen.hidden` can still reflect the empty board.
-    // Cloudflare mode refines in one request: render the board to a PNG, post it with a prompt,
-    // and the model returns a JPEG that keeps the drawn outline.
+    // Cloudflare mode refines in one request: render the sketch, post it with a prompt, and
+    // the model returns a JPEG. Workers AI only reads reference images named `input_image_0`
+    // and below 512px, so crop to the drawing and cap the long edge.
     function sketchPng() {
       if (!isCustom(draft) || !draft.strokes.length) return null;
-      const size = 1024, pad = 92;
+      const box = geometry(draft).box;
+      if (!(box.width > 0 && box.height > 0)) return null;
+      const margin = Math.max(box.width, box.height) * .06;
+      const fullW = box.width + margin * 2, fullH = box.height + margin * 2;
+      const scale = Math.min(504 / fullW, 504 / fullH);
       const board = document.createElement('canvas');
-      board.width = board.height = size;
+      board.width = Math.max(1, Math.round(fullW * scale));
+      board.height = Math.max(1, Math.round(fullH * scale));
       const g = board.getContext('2d');
-      g.fillStyle = '#ffffff'; g.fillRect(0, 0, size, size);
-      const scale = Math.min((size - pad * 2) / BOARD_W, (size - pad * 2) / BOARD_H);
-      g.translate((size - BOARD_W * scale) / 2, (size - BOARD_H * scale) / 2);
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, board.width, board.height);
       g.scale(scale, scale);
-      for (const stroke of draft.strokes) paintStroke(g, stroke);
+      g.translate(-box.left + margin, -box.top + margin);
+      // The player may draw in near-white ink; the model needs a readable outline, so the
+      // reference is always dark. Hue is passed in the prompt instead.
+      for (const stroke of draft.strokes) paintStroke(g, {color:'#101318', width:stroke.width, points:stroke.points});
       return board;
     }
     function fluxPrompt(ship) {
       const palette = [];
       for (const stroke of ship.strokes) if (!palette.includes(stroke.color)) palette.push(stroke.color);
       return [
-        'Turn this hand-drawn spacecraft sketch into a cinematic sci-fi hull.',
+        'Edit image 0: a hand-drawn spacecraft. The dark outline on white is the exact hull you must paint inside.',
+        'Do not rotate, mirror, simplify or replace its outline; keep every wing, fin and notch.',
         'Keep the exact silhouette, proportions and wing placement of the drawing; the outline must not change.',
         'Fill the interior with detailed metal panels, engraved plating, engine glow and rim lighting.',
-        'Top-down orthographic view, ship centered, dark space background.',
-        'No text, no watermark, no extra objects, no crew.',
+        'Top-down orthographic view, ship centered.',
+        'Perfectly flat bright chroma magenta #FF00FF background, no gradients, no shadows, no glow outside the hull.',
+        'No text, no watermark, no extra objects, no crew. Avoid magenta on the ship.',
         palette.length ? 'Accent colours: ' + palette.slice(0, 4).join(', ') + '.' : '',
       ].filter(Boolean).join(' ');
     }
-    // The model answers at 1024². Halving it keeps the hull crisp on the map and leaves six
-    // figures of headroom in localStorage for the look cache.
+    // The mesh samples the art through the sketch's own bounds, so keep only the hull: the
+    // prompt paints it on chroma magenta, key that colour out, trim the transparent margin and
+    // save a WebP with alpha. A square canvas would stretch wide ships and let background
+    // pixels bleed onto the wings. Capping the long edge keeps localStorage within its quota.
     function shrinkLook(image) {
       return new Promise(resolve => {
         const fallback = 'data:image/jpeg;base64,' + image;
         const img = new Image();
         img.onload = () => {
-          const size = Math.min(640, Math.max(img.naturalWidth, img.naturalHeight));
           const board = document.createElement('canvas');
-          board.width = board.height = size;
-          board.getContext('2d').drawImage(img, 0, 0, size, size);
-          resolve(board.toDataURL('image/jpeg', .86));
+          board.width = img.naturalWidth; board.height = img.naturalHeight;
+          const g = board.getContext('2d', {willReadFrequently:true});
+          g.drawImage(img, 0, 0);
+          let left = board.width, top = board.height, right = -1, bottom = -1, keyed = 0;
+          try {
+            const pixels = g.getImageData(0, 0, board.width, board.height), data = pixels.data;
+            for (let y = 0, p = 0; y < board.height; y++) for (let x = 0; x < board.width; x++, p += 4) {
+              const r = data[p], green = data[p + 1], b = data[p + 2];
+              if (r > 105 && b > 90 && Math.min(r, b) > green * 1.65 + 18) { data[p + 3] = 0; keyed++; continue; }
+              if (data[p + 3] < 16) continue;
+              if (x < left) left = x;
+              if (x > right) right = x;
+              if (y < top) top = y;
+              if (y > bottom) bottom = y;
+            }
+            g.putImageData(pixels, 0, 0);
+          } catch {}
+          let sx = 0, sy = 0, sw = board.width, sh = board.height;
+          if (keyed > board.width * board.height * .02 && right > left && bottom > top) {
+            const pad = 2;
+            sx = Math.max(0, left - pad); sy = Math.max(0, top - pad);
+            sw = Math.min(board.width, right + 1 + pad) - sx;
+            sh = Math.min(board.height, bottom + 1 + pad) - sy;
+          }
+          const scale = Math.min(1, 640 / Math.max(sw, sh));
+          const out = document.createElement('canvas');
+          out.width = Math.max(1, Math.round(sw * scale));
+          out.height = Math.max(1, Math.round(sh * scale));
+          out.getContext('2d').drawImage(board, sx, sy, sw, sh, 0, 0, out.width, out.height);
+          resolve(out.toDataURL('image/webp', .92));
         };
         img.onerror = () => resolve(fallback);
         img.src = fallback;
@@ -539,9 +568,18 @@
         const board = sketchPng();
         if (!board) throw new Error('先画出飞船轮廓，再精绘。');
         const blob = await new Promise(resolve => board.toBlob(resolve, 'image/png'));
+        // A square answer makes the model stretch wide hulls. Ask for the sketch's own aspect
+        // ratio instead (multiples of 32, at most 1024px) so proportions survive the edit.
+        const maxSide = 1024, unit = 32;
+        const ratio = board.width / board.height;
+        const size = ratio >= 1
+          ? [maxSide, Math.max(256, Math.min(maxSide, Math.round(maxSide / ratio / unit) * unit))]
+          : [Math.max(256, Math.min(maxSide, Math.round(maxSide * ratio / unit) * unit)), maxSide];
         const body = new FormData();
         body.append('image', blob, 'sketch.png');
         body.append('prompt', fluxPrompt(copy));
+        body.append('width', String(size[0]));
+        body.append('height', String(size[1]));
         const res = await fetch('/api/fleet/art/refine', {method:'POST', credentials:'same-origin', cache:'no-store', body});
         const answer = await res.json().catch(() => ({}));
         if (!res.ok || !answer.image) throw new Error(answer.error || '精绘服务暂时不可用，可以重试。');
@@ -561,9 +599,7 @@
     }
     async function submitArt() {
       if (starting || closed || !isCustom(draft) || !geometry(draft).valid) return false;
-      handChoiceMade = false;
       appearance = null;
-      clearTimeout(equipTimer);
       const copy = {type:'drawing', name:name.value.trim() || '我的飞行器', strokes:JSON.parse(JSON.stringify(draft.strokes))};
       if (capability?.provider === 'flux') return refineFlux(copy);
       const retry = hasVersion() && job?.status === 'failed';
@@ -585,39 +621,9 @@
       }
     }
     gen.onclick = () => { if (!gen.disabled && !gen.hidden) submitArt(); };
-    // Auto flow: once a sketch is valid and the pen rests, refine it, then equip and launch.
-    // Refinement is skipped whenever the art service is unavailable, so the drawing still
-    // ships as-is. Only applies to a new ship: editing an existing one keeps the manual path,
-    // because equipping a ship that is already flying asks the player to confirm a return.
-    // Refinement is started by the button. When it finishes the hull is equipped by itself,
-    // whether the bench is open or was closed while it ran. An open bench shows the sketch and
-    // the result side by side for a moment first.
-    let equipTimer = 0;
-    function scheduleEquip() {
-      clearTimeout(equipTimer);
-      if (job?.status !== 'ready' || !hasVersion() || handChoiceMade) return;
-      const look = appearance || { artId: job.artId, artUrl: job.artUrl };
-      if (closed) return equipNow(look);
-      equipTimer = setTimeout(() => equipNow(look), 1500);
-    }
-    async function equipNow(look) {
-      clearTimeout(equipTimer);
-      if (save.disabled || handChoiceMade) return;
-      const result = { ...draft, name: name.value.trim() || '我的飞行器', ...(look && hasVersion() ? look : null) };
-      if (!closed) output.textContent = '精绘完成，正在装配…';
-      save.disabled = true;
-      if (store) store.disabled = true;
-      try {
-        const saved = await onSave(result, {launch: creating});
-        if (!closed && saved !== false) closeEditor();
-        else if (!closed) output.textContent = '飞船未保存，请重试。';
-      } catch (error) {
-        if (!closed) output.textContent = error.message || '飞船保存失败，请重试。';
-      } finally {
-        save.disabled = false;
-        if (store) store.disabled = false;
-      }
-    }
+    // Refinement never equips or launches by itself: the player inspects the result, can refine
+    // again, then presses the footer button. That keeps a poor generation from replacing the
+    // drawing without consent.
     function restoreAppearance() {
       const look = initial.artId && artPattern.test(initial.artUrl) ? initial : localLook(initial);
       if (look && isCustom(initial)) {
@@ -851,7 +857,6 @@
       const storeOnly = e.submitter?.value === 'store';
       const refinedReady = hasVersion() && job?.status === 'ready';
       if (!storeOnly && capability?.enabled && !refinedReady && !artError) { output.textContent = '先完成精绘，再装配。'; return; }
-      clearTimeout(equipTimer);
       const result = { ...draft, name: name.value.trim(), ...(hasVersion() ? appearance : null) };
       if (save.disabled) return;
       const launch = creating && e.submitter?.value === 'launch';
@@ -875,7 +880,7 @@
     window.addEventListener('orbit-fleet-status', updateCapability);
     function cleanUp() {
       if (closed) return;
-      closed=true;window.removeEventListener('orbit-fleet-status',updateCapability);window.removeEventListener('orbit-art-loaded',render);modelViewer?.destroy();if (!(job && job.status === 'running')) clearTimeout(polling);clearTimeout(equipTimer);resize.disconnect(); cancelAnimationFrame(frame); dialog.remove();
+      closed=true;window.removeEventListener('orbit-fleet-status',updateCapability);window.removeEventListener('orbit-art-loaded',render);modelViewer?.destroy();if (!(job && job.status === 'running')) clearTimeout(polling);resize.disconnect(); cancelAnimationFrame(frame); dialog.remove();
     }
     dialog.addEventListener('close', cleanUp, { once: true });
     dialog.showModal();

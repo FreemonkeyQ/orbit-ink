@@ -20,8 +20,10 @@ export default {
     }
 
     // AI hull refinement. The browser renders the sketch and posts it as multipart; FLUX.2
-    // [klein] edits that image so the player's drawn outline is kept. The model takes a
-    // multipart upload, so the REST endpoint is called directly with an account token.
+    // [klein] edits that image so the player's drawn outline is kept. Workers AI only reads
+    // reference images from `input_image_0..3` and requires each one below 512px, so the bench
+    // crops and shrinks the sketch before posting. The bench also sends the output width and
+    // height so wide hulls are not stretched into a square.
     if (url.pathname === '/api/fleet/art/refine' && request.method === 'POST') {
       const fail = (status, error) => new Response(JSON.stringify({ error }), { status, headers: { 'Content-Type': 'application/json' } });
       if (request.headers.get('sec-fetch-site') === 'cross-site') return fail(403, '不支持的来源。');
@@ -30,9 +32,17 @@ export default {
       const image = incoming.get('image');
       const prompt = String(incoming.get('prompt') || '').slice(0, 800);
       if (!image || !prompt) return fail(400, '缺少草图或提示词。');
+      const dim = (name, fallback) => {
+        const raw = incoming.get(name);
+        if (raw === null || raw === '') return fallback;
+        const value = Math.round(Number(raw));
+        return Number.isFinite(value) ? Math.min(1920, Math.max(256, value)) : fallback;
+      };
       const form = new FormData();
       form.append('prompt', prompt);
-      form.append('image', image, 'sketch.png');
+      form.append('input_image_0', image, 'sketch.png');
+      form.append('width', String(dim('width', 1024)));
+      form.append('height', String(dim('height', 1024)));
       let payload;
       try {
         const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`, {

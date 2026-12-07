@@ -90,8 +90,9 @@ npm run worker:deploy
 ```
 
 Note that `*.workers.dev` is blocked in mainland China, so keep the Pages copy as the reachable
-entry point and treat the Worker as the multiplayer backend. AI refinement is off there; every
-other feature, physics included, matches the Node server. See [docs/cloudflare.md](docs/cloudflare.md).
+entry point and treat the Worker as the multiplayer backend. The Worker refines hulls with
+Workers AI when `CF_AI_TOKEN` is set; every other feature, physics included, matches the Node
+server. See [docs/cloudflare.md](docs/cloudflare.md).
 
 ## Documentation
 

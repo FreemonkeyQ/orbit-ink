@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.1] - 2026-12-07
+
+### Fixed
+
+- **AI refinements ignored the drawing.** Workers AI only reads reference images from
+  `input_image_0`…`input_image_3` and requires each below 512×512; the Worker posted the sketch
+  as `image` at 1024², so the model ran as pure text-to-image. The bench now crops the reference
+  to the hull, caps the long edge at 504px, redraws it in dark ink (near-white pen on white was
+  invisible), and asks for an output whose aspect ratio matches the sketch instead of a square.
+  The Worker sends it as `input_image_0`. The chroma background is keyed out and the sprite is
+  trimmed to the hull as transparent WebP so the painting lines up with the mesh.
+- **Refinement no longer equips or launches by itself.** The result stays in the bench until the
+  player presses "装配并发射" or "装配飞船"; a new "重新精绘" button regenerates a look that does
+  not match.
+
 ## [1.7.0] - 2026-12-07
 
 ### Added

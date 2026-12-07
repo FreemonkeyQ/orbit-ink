@@ -58,7 +58,11 @@ without a token rejected with 401.
 ## AI refinement on Workers AI
 
 The endpoint is already wired: `/api/fleet/art/refine` posts the sketch to
-`@cf/black-forest-labs/flux-2-klein-4b` and returns the edited image. It needs one secret:
+`@cf/black-forest-labs/flux-2-klein-4b` and returns the edited image. Workers AI only reads
+reference images from the multipart part names `input_image_0`…`input_image_3`, and each must
+be below 512×512; the bench crops the sketch to the hull, caps the long edge at 504px and asks
+for an output aspect ratio that matches the drawing. The magenta background is keyed out on the
+client. It needs one secret:
 
 ```sh
 npx wrangler secret put CF_AI_TOKEN    # account API token with Workers AI: Run

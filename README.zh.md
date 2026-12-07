@@ -80,7 +80,7 @@ npm run worker:deploy
 ```
 
 注意 `*.workers.dev` 在中国大陆不可达，所以 Pages 副本保留为可访问入口，Worker 用作联机后端。
-Worker 上 AI 精绘关闭，其余功能（含物理）与 Node 服务一致。见 [docs/cloudflare.md](docs/cloudflare.md)。
+Worker 在配置 `CF_AI_TOKEN` 后用 Workers AI 精绘，其余功能（含物理）与 Node 服务一致。见 [docs/cloudflare.md](docs/cloudflare.md)。
 
 ## 文档
 
