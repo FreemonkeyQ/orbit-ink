@@ -213,15 +213,47 @@
   }
 
   const artImages = new Map();
-  const artPattern = /^\/api\/fleet\/art\/assets\/[0-9a-f-]{36}\.png$/i;
+  const artPattern = /^(?:\/api\/fleet\/art\/assets\/[0-9a-f-]{36}\.(?:png|jpe?g)|data:image\/jpeg;base64,[a-z0-9+/=]+)$/i;
+  // The Worker keeps no image store: the sketch is refined live and the finished JPEG stays in
+  // this browser, keyed by the hull outline. Same strokes, same look, across reloads.
+  const LOOKS_KEY = 'orbit-ink.looks.v1';
+  function lookKey(ship) {
+    if (ship?.type !== 'drawing' || !ship.strokes?.length) return '';
+    const source = JSON.stringify(ship.strokes);
+    let hash = 2166136261;
+    for (let i = 0; i < source.length; i++) { hash ^= source.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+    return (hash >>> 0).toString(36) + ':' + source.length;
+  }
+  function lookCache() {
+    try { return JSON.parse(localStorage.getItem(LOOKS_KEY)) || {}; } catch { return {}; }
+  }
+  function localLook(ship) {
+    const key = lookKey(ship);
+    if (!key) return null;
+    const hit = lookCache()[key];
+    return hit && hit.artId && artPattern.test(hit.artUrl) ? hit : null;
+  }
+  function rememberLook(ship, look) {
+    const key = lookKey(ship);
+    if (!key || !look) return;
+    try {
+      const all = lookCache();
+      delete all[key];
+      all[key] = { artId: look.artId, artUrl: look.artUrl };
+      const keys = Object.keys(all);
+      for (const stale of keys.slice(0, Math.max(0, keys.length - 24))) delete all[stale];
+      localStorage.setItem(LOOKS_KEY, JSON.stringify(all));
+    } catch {}
+  }
   function polishedImage(ship) {
-    if (!ship?.artId || !artPattern.test(ship.artUrl) || typeof Image === 'undefined' || location.protocol === 'file:') return null;
-    let img = artImages.get(ship.artUrl);
+    const look = ship?.artId && artPattern.test(ship.artUrl) ? ship : localLook(ship);
+    if (!look?.artId || !artPattern.test(look.artUrl) || typeof Image === 'undefined' || location.protocol === 'file:') return null;
+    let img = artImages.get(look.artId);
     if (!img) {
-      img = new Image(); artImages.set(ship.artUrl,img);
+      img = new Image(); artImages.set(look.artId,img);
       if (artImages.size > 120) artImages.delete(artImages.keys().next().value);
       img.onload = () => window.dispatchEvent(new Event('orbit-art-loaded'));
-      img.src = ship.artUrl;
+      img.src = look.artUrl;
     }
     return img.complete && img.naturalWidth ? img : null;
   }
@@ -467,7 +499,8 @@
       gen.classList.toggle('is-busy', busy);
       resumeDraft.hidden = !storedArt?.ship || (exact && storedArt.job?.id === job?.id) || starting;
       provider.hidden = !eligible || ready || busy || !capability?.enabled;
-      provider.textContent = capability?.provider === 'codex' ? '使用本机 Codex 额度' : '使用服务端图像 API，可能产生费用';
+      provider.textContent = capability?.provider === 'codex' ? '使用本机 Codex 额度'
+        : capability?.provider === 'flux' ? '由 Cloudflare Workers AI 提供，免费额度内不计费' : '使用服务端图像 API，可能产生费用';
       let message;
       if (ready) message = '选择要装配的外观';
       else if (starting) message = '正在提交草图…';
@@ -547,9 +580,80 @@
     handChoice.onclick = () => {appearance = null; render();};
     // Explicit guards rather than the button's own state: the auto flow runs before the AI
     // panel has been refreshed, so `gen.hidden` can still reflect the empty board.
+    // Cloudflare mode refines in one request: render the board to a PNG, post it with a prompt,
+    // and the model returns a JPEG that keeps the drawn outline.
+    function sketchPng() {
+      if (!isCustom(draft) || !draft.strokes.length) return null;
+      const size = 1024, pad = 92;
+      const board = document.createElement('canvas');
+      board.width = board.height = size;
+      const g = board.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, size, size);
+      const scale = Math.min((size - pad * 2) / BOARD_W, (size - pad * 2) / BOARD_H);
+      g.translate((size - BOARD_W * scale) / 2, (size - BOARD_H * scale) / 2);
+      g.scale(scale, scale);
+      for (const stroke of draft.strokes) paintStroke(g, stroke);
+      return board;
+    }
+    function fluxPrompt(ship) {
+      const palette = [];
+      for (const stroke of ship.strokes) if (!palette.includes(stroke.color)) palette.push(stroke.color);
+      return [
+        'Turn this hand-drawn spacecraft sketch into a cinematic sci-fi hull.',
+        'Keep the exact silhouette, proportions and wing placement of the drawing; the outline must not change.',
+        'Fill the interior with detailed metal panels, engraved plating, engine glow and rim lighting.',
+        'Top-down orthographic view, ship centered, dark space background.',
+        'No text, no watermark, no extra objects, no crew.',
+        palette.length ? 'Accent colours: ' + palette.slice(0, 4).join(', ') + '.' : '',
+      ].filter(Boolean).join(' ');
+    }
+    // The model answers at 1024². Halving it keeps the hull crisp on the map and leaves six
+    // figures of headroom in localStorage for the look cache.
+    function shrinkLook(image) {
+      return new Promise(resolve => {
+        const fallback = 'data:image/jpeg;base64,' + image;
+        const img = new Image();
+        img.onload = () => {
+          const size = Math.min(640, Math.max(img.naturalWidth, img.naturalHeight));
+          const board = document.createElement('canvas');
+          board.width = board.height = size;
+          board.getContext('2d').drawImage(img, 0, 0, size, size);
+          resolve(board.toDataURL('image/jpeg', .86));
+        };
+        img.onerror = () => resolve(fallback);
+        img.src = fallback;
+      });
+    }
+    async function refineFlux(copy) {
+      starting = true; artError = ''; artControls(); render();
+      try {
+        const board = sketchPng();
+        if (!board) throw new Error('先画出飞船轮廓，再精绘。');
+        const blob = await new Promise(resolve => board.toBlob(resolve, 'image/png'));
+        const body = new FormData();
+        body.append('image', blob, 'sketch.png');
+        body.append('prompt', fluxPrompt(copy));
+        const res = await fetch('/api/fleet/art/refine', {method:'POST', credentials:'same-origin', cache:'no-store', body});
+        const answer = await res.json().catch(() => ({}));
+        if (!res.ok || !answer.image) throw new Error(answer.error || '精绘服务暂时不可用，可以重试。');
+        const artId = (crypto.randomUUID?.() || String(Date.now()) + '-' + Math.random().toString(16).slice(2)).toLowerCase();
+        const look = {artId, artUrl:await shrinkLook(answer.image)};
+        rememberLook(copy, look);
+        starting = false;
+        loadJob(copy, {id:artId, artId, artUrl:look.artUrl, status:'ready', message:''});
+        return true;
+      } catch (error) {
+        starting = false;
+        job = null;
+        artError = error.message || '精绘失败，可以重试。';
+        if (!closed) render();
+        return false;
+      }
+    }
     async function submitArt() {
       if (starting || closed || !isCustom(draft) || !geometry(draft).valid) return false;
       const copy = {type:'drawing', name:name.value.trim() || '我的飞行器', strokes:JSON.parse(JSON.stringify(draft.strokes))};
+      if (capability?.provider === 'flux') return refineFlux(copy);
       const retry = hasVersion() && job?.status === 'failed';
       starting = true;
       artError = '';
@@ -602,9 +706,10 @@
       }
     }
     function restoreAppearance() {
-      if (initial.artId && artPattern.test(initial.artUrl) && isCustom(initial)) {
+      const look = initial.artId && artPattern.test(initial.artUrl) ? initial : localLook(initial);
+      if (look && isCustom(initial)) {
         original = initial;
-        job = {id:initial.artId, artId:initial.artId, artUrl:initial.artUrl, status:'ready'};
+        job = {id:look.artId, artId:look.artId, artUrl:look.artUrl, status:'ready'};
         referenceSource = draft;
         appearance = {artId:job.id, artUrl:job.artUrl};
       }
