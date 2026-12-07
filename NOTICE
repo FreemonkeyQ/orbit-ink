@@ -48,4 +48,4 @@ They are **not** MIT licensed. Retain this attribution if you reuse them.
 | `assets/refinement-example.png` | AI-generated image, conditioned on `refinement-sketch.png`. Produced with a local Codex plan; no third-party source image. |
 | `assets/icon.svg`, interface icons, planet/star/galaxy renderer, brush strokes, Web Audio instrument sounds | Authored for this project. Original. |
 
-Per-file provenance is tracked in [design/assets.csv](design/assets.csv).
+Per-file provenance is tracked in [docs/assets.csv](docs/assets.csv).
