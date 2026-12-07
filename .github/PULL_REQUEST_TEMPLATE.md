@@ -15,5 +15,5 @@ Closes #
 - [ ] The change is focused on one behaviour
 - [ ] Flight physics changes went into `logic.js`, with `rules.js` regenerated
 - [ ] New visible strings have an English entry in `i18n.js`
-- [ ] Third-party assets have entries in `NOTICE` and `design/assets.csv`
+- [ ] Third-party assets have entries in `NOTICE` and `docs/assets.csv`
 - [ ] No secrets, player data or `~/.orbit-ink` contents are committed

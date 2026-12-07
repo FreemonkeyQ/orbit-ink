@@ -4,8 +4,8 @@ Thanks for helping out. This project is small and dependency-free, so the workfl
 
 ## Before you start
 
-- Read [README.md](README.md) (or [README.en.md](README.en.md)) for what the game does, and
-  [design/engineering.md](design/engineering.md) for where things live.
+- Read [README.md](README.md) (or [README.zh.md](README.zh.md)) for what the game does, and
+  [docs/engineering.md](docs/engineering.md) for where things live.
 - For anything touching flight physics, ranking or saves, open an issue first. Those changes
   affect saved flights and the server/client contract.
 - The interface is bilingual. Source strings are Chinese and double as lookup keys in
@@ -55,7 +55,7 @@ ORBIT_SYNC_RULES=1 npm run check
 - Do not commit secrets, player data or `~/.orbit-ink` contents. The data directory lives outside
   the repository by design.
 - Third-party assets need a licence entry in [NOTICE](NOTICE) and
-  [design/assets.csv](design/assets.csv) before they can be merged.
+  [docs/assets.csv](docs/assets.csv) before they can be merged.
 
 ## Reporting bugs
 

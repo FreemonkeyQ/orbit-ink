@@ -75,4 +75,4 @@ npm test
 1. 本地源码与原生 GameCard 各保存一份。读取原生文本用 `openmotion_game_read_file({id,path})`。发布修订前把变动的 UTF-8 文本按原相对路径通过 `openmotion_game_write_files({id,files:[{path,content}]})` 同步并读回比对。该接口每批支持 1–100 个文本文件、最多 8 MiB。图片单独核对 GameCard 清单和预览加载结果。
 2. 运行 `openmotion_game_validate({id})`，再分别运行 `openmotion_game_simulate({id,players:1,maxTicks:300,scripts:"idle"})` 和 `scripts:"reference"`。当前版本两次都应仍为 `playing`、第 0 段、参考钟 10 秒。实测静置 0.4903325 km；参考输入累计 300 次脉冲、1.1722292 km。
 3. 用 `openmotion_game_playtest` 传 `clients:1`、`durationMs:6000`、`expectedPhase:"playing"`、`movementThreshold:0.01`，例如 `scripts:[[{type:"key",event:"press",key:"ArrowUp"},{type:"wait",ms:1500}]]`。核对位移、浏览器错误、请求、390×844 布局与实际截图。正常的 Play URL 会禁用自动连接共享 Node 服务，联机验收使用上节的两个浏览器资料。
-4. 若本次写文件使状态变为 `building`，完成上述检查后用 `openmotion_game_set_status({id,status:"ready"})` 恢复交付状态，再读一次 GameCard。原生截图验收会在游戏内新增 `assets/playtests/` 文件；规则模拟只读取源文件。历史版本的 155 秒超时及压缩倍率不适用于物理 4 版。[分版本的实测记录](verification.md)
+4. 若本次写文件使状态变为 `building`，完成上述检查后用 `openmotion_game_set_status({id,status:"ready"})` 恢复交付状态，再读一次 GameCard。原生截图验收会在游戏内新增 `assets/playtests/` 文件；规则模拟只读取源文件。历史版本的 155 秒超时及压缩倍率不适用于物理 4 版。[素材清单](assets.csv)

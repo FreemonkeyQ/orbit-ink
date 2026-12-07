@@ -1,0 +1,91 @@
+# 星际手稿 · Orbit Ink
+
+**画一艘飞船，从太阳飞往室女座星系团 —— 按真实时间，在同一片星空里。**
+
+[**▶ 在浏览器里直接玩**](https://freemonkeyq.github.io/orbit-ink/) · [English](README.md)
+
+[![CI](https://github.com/FreemonkeyQ/orbit-ink/actions/workflows/ci.yml/badge.svg)](https://github.com/FreemonkeyQ/orbit-ink/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+![Orbit Ink — 太阳系航线图](docs/screenshots/flight-deck-desktop.webp)
+
+## 这是什么
+
+你亲手画一艘船，轮廓决定它飞多快。发射之后它就一直飞 —— 按真实时间，飞上几天 —— 经过水星、
+金星、月球、地球和火星，穿出柯伊伯带和奥尔特云，经过邻近恒星，最终抵达室女座星系团。全程
+29 个航点。连上同一个服务器的人在同一片星空里飞行，共用一份排名。
+
+第一段「太阳 → 水星」约 6,158 万 km，巡航 17 km/s，大约需要 **42 天**。明天再回来，你的船已经
+走了一段。
+
+## 怎么玩
+
+**立刻体验：** 打开[线上演示](https://freemonkeyq.github.io/orbit-ink/)，无需安装。你会得到一个
+存在浏览器里的本地练习机库。
+
+**和朋友一起：** 运行服务，把邀请链接发到局域网。
+
+```sh
+node server.mjs        # Node.js 20+，无需安装任何依赖
+```
+
+打开终端打印的地址即可进入同一片空域：实时排名、附近飞船，每位飞行员有自己的机库，关闭标签后
+在途的船继续飞。
+
+## 特性
+
+- **你的画就是这艘船。** 轮廓几何决定推力和巡航速度；细长尖头的船比方头的先到。
+- **真实距离，真实时间。** 位置取自 JPL Horizons 的固定历元，速度以阿波罗和旅行者任务校准。
+- **共享星空。** 每艘船按已飞里程排名。每次脉冲为当前操控的船永久增加 10 m/s 巡航加成。
+- **一人多船。** 第一艘还在飞的时候可以发射第二艘、第三艘，随时切换操控对象。
+- **会动的星空。** 行星自转、太阳表面流动，飞行时星空向后流动。镜头可平移、缩放、旋转、3D 环绕。
+- **可选的 AI 船体精绘。** 把草图变成成品船体。默认关闭，部署不会无意间消耗模型额度。
+- **中英双语。** 飞行菜单里可切换。
+- **零依赖，无构建步骤。** 原生 JavaScript、Canvas、WebGL 加 Node 内置模块。
+
+| 设计台 | 飞行仪表 | 手机 |
+| --- | --- | --- |
+| ![设计台](docs/screenshots/design-bench.webp) | ![仪表](docs/screenshots/flight-instruments.webp) | <img src="docs/screenshots/flight-route-mobile.webp" width="180"> |
+
+## 运行与验证
+
+```sh
+node server.mjs        # 或 npm start
+npm run verify         # 物理双版本校验 + 隔离的端到端验收
+```
+
+提交合并请求前 `npm run verify` 必须通过。它不会触碰默认存档目录，也不会干扰正在运行的服务。
+
+| 设置 | 用途 |
+| --- | --- |
+| `HOST`、`PORT` | 默认监听 `0.0.0.0:4173` |
+| `ORBIT_DATA_DIR` | 存档目录，默认 `~/.orbit-ink` |
+| `ORBIT_PUBLIC_ORIGIN` | 已部署站点的完整来源地址，用于邀请链接 |
+| `ORBIT_ART_PROVIDER` | `off`（默认）、`codex` 或 `openai`，见 [docs/ai-art.md](docs/ai-art.md) |
+
+## 部署
+
+仓库可直接作为静态站点发布，无需构建：Settings → Pages → Deploy from a branch，分支 `main`，
+目录 `/ (root)`。静态托管的副本运行在本地练习模式，不会寻找服务；共享空域是显式开启的，只有
+`server.mjs` 返回的页面才启用。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/physics.md](docs/physics.md) | 星历、单位、飞行模型与数据来源 |
+| [docs/engineering.md](docs/engineering.md) | 架构、物理双文件规则、存档、隔离测试 |
+| [docs/ai-art.md](docs/ai-art.md) | AI 精绘工作流、供应商与额度 |
+| [docs/assets.csv](docs/assets.csv) | 素材出处与许可 |
+
+## 参与贡献
+
+欢迎提 issue 和合并请求，见 [CONTRIBUTING.md](CONTRIBUTING.md)。项目遵循[行为准则](CODE_OF_CONDUCT.md)，
+变更记录在 [CHANGELOG.md](CHANGELOG.md)。
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。`assets/` 中的 NASA 与 JPL 图像**不在 MIT 覆盖范围内**，各自遵循其
+使用条款，署名见 [NOTICE](NOTICE)。`logic.js` / `rules.js` 实现的是
+[nexu-io/opengame](https://github.com/nexu-io/opengame) arcade-2d starter 定义的游戏契约接口，
+未包含其源码。

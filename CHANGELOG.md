@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-07
+
+### Changed
+
+- **English is now the default README.** `README.md` is English and `README.zh.md` is Chinese,
+  both rewritten as a short landing page: live demo first, screenshots, features, quick start.
+- **The repository is trimmed to what a visitor needs.** Internal process documents (handoff,
+  verification records, product decisions, research, gameplay plan, visual design notes) are
+  removed; `design/` becomes `docs/` and keeps the physics model, the engineering handbook, the
+  AI refinement reference, the asset manifest and the screenshots.
+- Repository description, homepage and topics are set so the project can be found.
+
+
 ## [1.1.0] - 2026-12-07
 
 ### Added
@@ -54,6 +67,7 @@ First open-source release.
   model quota by accident. `codex` and `openai` remain available.
 - `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
 
-[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/FreemonkeyQ/orbit-ink/releases/tag/v1.0.0

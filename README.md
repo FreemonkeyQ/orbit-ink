@@ -1,88 +1,99 @@
-# 星际手稿 · Orbit Ink
+# Orbit Ink
 
-**中文** · [English](README.en.md)
+**Draw a spaceship. Fly it from the Sun to the Virgo Cluster — in real time, in a shared sky.**
 
-画一架飞船，从太阳航标飞往水星，再经过金星、月球、地球和火星。太阳系内按同一历元的日心距离逐站向外，随后经过附近恒星、银河系边缘与多个星系群。整条航线共有 29 个航点，终点为室女座星系团。
+[**▶ Play in your browser**](https://freemonkeyq.github.io/orbit-ink/) · [中文](README.zh.md)
 
-**换模型或交给新开发者时，先读[项目交接总览](HANDOFF.md)。** 其中有用户最初的想法、历次设计取舍、当前玩法、视觉样本和工程复验入口。
+[![CI](https://github.com/FreemonkeyQ/orbit-ink/actions/workflows/ci.yml/badge.svg)](https://github.com/FreemonkeyQ/orbit-ink/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 启动共享空域
+![Orbit Ink — the solar-system route chart](docs/screenshots/flight-deck-desktop.webp)
 
-使用 Node.js 20 或更新版本，在项目目录运行下面的命令。
+## What it is
+
+You sketch a ship, and its outline decides how fast it flies. Then you launch it and it keeps
+going — for days, in real time — past Mercury, Venus, the Moon, Earth and Mars, out through the
+Kuiper belt and the Oort cloud, past nearby stars, and on to the Virgo Cluster. 29 waypoints in
+all. Everyone who joins the same server flies in the same sky and shares one ranking.
+
+The first leg, Sun to Mercury, is about 61.6 million km at 17 km/s. That takes roughly **42 days**.
+Come back tomorrow and your ship has moved.
+
+## Play
+
+**Instantly:** open the [live demo](https://freemonkeyq.github.io/orbit-ink/). No install. You get
+a local practice hangar stored in your browser.
+
+**With friends:** run the server and share the invite link on your LAN.
 
 ```sh
-node server.mjs
+node server.mjs        # Node.js 20+, nothing to install
 ```
 
-打开终端打印的本机地址。朋友在同一局域网内打开游戏的邀请链接，就会进入同一片空域。独立浏览器资料拥有各自的飞行员身份，同一浏览器再次进入时能找回机库中每艘船的机型、航程和永久增速。同一服务器负责飞行计算与实时排名。
+Then everyone who opens the printed address joins the same airspace: live ranking, nearby ships,
+and each pilot's own hangar of ships that keep flying after the tab closes.
 
-## 第一次飞行
+## Features
 
-首次访问会先请你设置飞行员资料（用户名和头像，两者都能随机生成），再画出你的第一艘飞船 —— 这两步完成前游戏不会打开。已有飞行员再次进入时只会补一次资料设置，可以跳过。
+- **Your drawing is the ship.** Outline geometry sets thrust and cruise speed; a long, pointed
+  hull arrives sooner than a blunt one.
+- **Real distances, real time.** Positions come from JPL Horizons at a fixed epoch, and speeds are
+  calibrated against Apollo and Voyager.
+- **A shared sky.** Every ship is ranked by distance flown. Each pulse adds a permanent 10 m/s
+  boost to the ship you are piloting.
+- **Many ships per pilot.** Launch a second and a third while the first keeps flying. Switch
+  between them at any time.
+- **A living sky.** Planets rotate, the Sun's surface flows, and the star field streams past
+  while you fly. Camera: pan, zoom, rotate, 3D orbit.
+- **Optional AI hull refinement.** Turn a sketch into a painted hull. Off by default, so a
+  deployment never spends a model quota by accident.
+- **Bilingual.** 中文 and English, switchable in the flight menu.
+- **No dependencies, no build step.** Plain JavaScript, Canvas, WebGL and Node built-ins.
 
-1. 在设计台向右画出机头。画板支持鼠标、触控笔和手指，也可以用方向键移动笔尖、空格落笔或收笔。草图有效后会自动提交一次 AI 精绘（服务未开启时跳过），随后自动装配并发射。
-2. 机库里另有默认的游隼一号可随时发射。已有船在途时仍可新建和发射。点击机库中的一行切换操控对象，每艘船独立保存航程、排名和增速。暂停按钮或 P 键控制当前船，其他在途飞船继续航行。
-3. 在飞行中可连续点击脉冲按钮，或逐次按空格、↑。每次有效脉冲为当前船增加 **10 m/s 永久巡航加成**。实际航速由引擎逐步提高。接近本航段速度上限时只补足剩余额度，抵达前自动制动。
-4. 首页的 2.5D 航线示意图将太阳系各站沿一条外旋线排开，飞船沿线标出进度。点「星位图」可看固定历元的真实天体方位，点「航线图」回到站序示意。两张图都支持点选天体。拖动平移，滚轮或双指捏合缩放，按住 Shift 拖动或双指扭转可旋转。通过视角菜单可查看当前航段、飞船近景或远征全图。
-5. 点屏幕底部的航速，仪表首屏显示当前航速、永久增速、下一站、剩余距离和预计航时。「附近飞船」按实际空间距离列出其他船，点击一行即可观察。显示上限可选 0、1、3、5 或 8 艘，默认 3 艘。展开「同航段测速」可比较 10 秒取样的两船里程及预计抵达时间。
+| Design bench | Instruments | Mobile |
+| --- | --- | --- |
+| ![Design bench](docs/screenshots/design-bench.webp) | ![Instruments](docs/screenshots/flight-instruments.webp) | <img src="docs/screenshots/flight-route-mobile.webp" width="180"> |
 
-游戏按真实时间飞行。首段「太阳 → 水星」约 **6,158 万 km**，标准游隼的基础巡航速度为 **17 km/s**，从静止起步到水星约需 **42 天**。后续「月球 → 地球」采用阿波罗任务校准，固定历元的两中心相距约 **390,589 km**，同一机型在这一段约需 **3 天 2 小时**。仪表按三维坐标计算里程和航时，镜头可随时查看远处天体。[航线数据与飞行动力学](design/physics.md)
+## Run and verify
 
-在机库中选择「编辑当前飞船」可以修改已有机型。展开设计台的「飞行参数」可在太阳至水星段对比手稿与游隼一号的基础巡航速度、起飞一小时里程和预计用时。装配改动时，如该船正在航行，工作台会先询问是否返航。
+```sh
+node server.mjs        # or: npm start
+npm run verify         # physics sync check + isolated end-to-end check
+```
 
-## 可选的 AI 船体精绘
+`npm run verify` must pass before a pull request. It never touches the default save directory and
+does not disturb a running server.
 
-在已连接服务器的设计台画好草图后，可以提交一张图像编辑任务，预览模型成品并选择采用精绘或使用原稿。推力等参数始终由绘画几何计算。服务端以飞行员身份和笔迹校验成品，装配后的外观会同步给同一空域的其他人。
-
-新部署**默认关闭** AI 精绘，避免无意间消耗部署者自己的模型额度。设置 `ORBIT_ART_PROVIDER=codex` 后，服务使用主机上已登录 ChatGPT 帐号的 Codex CLI；也可选择 `ORBIT_ART_PROVIDER=openai`，在服务进程中配置 `ORBIT_ART_API_KEY` 或 `OPENAI_API_KEY`，并按需指定 `ORBIT_ART_BASE_URL` 与 `ORBIT_ART_MODEL`。每次提交使用相应账户的模型额度。默认仅回环地址上的玩家可提交生成任务。服主可以通过 `ORBIT_ART_ALLOW_LAN=1` 开放给其他能连接服务的设备 —— 开启前请先确认该账户的可用额度。直接手绘和默认飞船不受影响，可独立使用。[精绘工作流与全部环境变量](design/ai-art.md)
-
-## 存档与部署
-
-| 设置 | 用途 |
+| Setting | Purpose |
 | --- | --- |
-| `HOST`、`PORT` | 默认监听 `0.0.0.0:4173` |
-| `ORBIT_DATA_DIR` | 默认 `~/.orbit-ink`。舰队身份、航程与成绩在 `fleet.json`，精绘任务和图片在 `ship-art/` |
-| `ORBIT_PUBLIC_ORIGIN` | 指定已部署站点的完整来源地址，邀请链接采用该地址 |
+| `HOST`, `PORT` | Listen on `0.0.0.0:4173` by default |
+| `ORBIT_DATA_DIR` | Save directory, `~/.orbit-ink` by default |
+| `ORBIT_PUBLIC_ORIGIN` | Full origin of a deployed site, used for invite links |
+| `ORBIT_ART_PROVIDER` | `off` (default), `codex` or `openai` — see [docs/ai-art.md](docs/ai-art.md) |
 
-从旧航线升级时，已在航或暂停的飞船先完成原航段，再从原定目的地接向外侧尚未访问的航点。整备中的旧船移至太阳航标，永久增速继续保留。
+## Deploy
 
-关闭标签、断开连接或重启服务后，各艘在途飞船按实际经过的时间续航。手动暂停的船会等待恢复。公开部署可将静态页面和 `/api/fleet/` 指向同一服务，并对 SSE 关闭反向代理响应缓冲。不同服务器使用各自的存档。
+The repository publishes as a static site with no build step: Settings → Pages → Deploy from a
+branch, `main`, `/ (root)`. A statically hosted copy runs in local practice mode and never looks
+for a server; the shared airspace is opt-in, enabled only on a page served by `server.mjs`.
 
-直接打开 `index.html`、静态托管本仓库或 OpenMotion 静态预览，使用的是**本地练习机库**：同一套物理规则，本机创建的飞船各自续航，刷新后从浏览器存档恢复。共享空域是**显式开启**的——只有 `server.mjs` 返回的页面带有联网标记，客户端才会去找服务；静态托管的副本没有标记，不会发起任何探测。跨设备联机与 AI 精绘使用 Node 服务。
+## Documentation
 
-## 语言
-
-界面支持中英文。语言依次取自 `?lang=`、本机保存的选择、`navigator.language`，飞行菜单里可切换。源码以中文原文作为查找键，缺失的译文回退到中文而不是显示原始键。见 [i18n.js](i18n.js)。
-
-## 部署到 GitHub Pages
-
-仓库可以直接作为静态站点发布，此时访客进入**本地练习模式**：每架飞船的机库、航程和图鉴保存在各自浏览器的 localStorage 中，互不相通。页面探测不到共享服务时会自动停在练习模式，不再反复重连。
-
-启用方式：仓库 Settings → Pages → Source 选择 **Deploy from a branch**，分支选 `main`、目录选 `/ (root)`。无需构建步骤。
-
-静态站点没有 Node 服务，因此**不包含**跨设备共享空域、实时排名和 AI 精绘。要提供这些能力，请按上一节自行部署 `server.mjs`，并让静态页面与 `/api/fleet/` 指向同一服务。
-
-## 本地开发与验证
-
-项目零第三方依赖，不需要 `npm install`。
-
-| 命令 | 作用 |
+| Document | Contents |
 | --- | --- |
-| `node server.mjs` 或 `npm start` | 启动共享空域服务 |
-| `npm run check` | 校验 `rules.js` 与 `logic.js` 逐字节一致，并验证两个引擎的参考飞行与旧存档迁移 |
-| `npm test` | 在空闲端口和临时存档上做端到端验收：两名飞行员、三艘船、归属校验、脉冲重放、暂停、落盘 |
-| `npm run verify` | 依次执行上面两项 |
+| [docs/physics.md](docs/physics.md) | Ephemeris, units, the flight model and its sources |
+| [docs/engineering.md](docs/engineering.md) | Architecture, the two-file physics rule, saves, isolated testing |
+| [docs/ai-art.md](docs/ai-art.md) | AI refinement workflow, providers and quota |
+| [docs/assets.csv](docs/assets.csv) | Asset provenance and licences |
 
-`npm test` 不会触碰默认的 `~/.orbit-ink`，也不会干扰正在运行的开发服务。
+## Contributing
 
-改动飞行物理时**先编辑 `logic.js`**，再用 `ORBIT_SYNC_RULES=1 npm run check` 重新生成 `rules.js`。两个文件必须保持逐字节对应，校验失败即表示已漂移。[工程接手手册](design/engineering.md)
+Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). The project follows
+a [code of conduct](CODE_OF_CONDUCT.md), and changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 
-## 许可证与第三方素材
+## Licence
 
-源码以 **MIT** 许可发布，见 [LICENSE](LICENSE)。
-
-仓库中的 NASA 与 JPL 图像**不在 MIT 覆盖范围内**，各自遵循其使用条款，署名与出处记录在 [NOTICE](NOTICE) 与[素材清单](design/assets.csv)。`logic.js` / `rules.js` 实现的是 [nexu-io/opengame](https://github.com/nexu-io/opengame) arcade-2d starter 定义的游戏契约接口，未包含其源码，详见 NOTICE。
-
-## 项目资料
-
-用户反馈和设计依据见[决策记录](design/decisions.md)、[产品与玩法](design/plan.md)和[视觉与交互](design/style.md)。续开发可查[工程接手手册](design/engineering.md)与[验收记录](design/verification.md)。灵感和图像来源分别记录在[Draw a Fish 调研](design/research.md)与[素材清单](design/assets.csv)。
+MIT, see [LICENSE](LICENSE). The NASA and JPL images in `assets/` are **not** covered by MIT and
+follow their own terms; credits are in [NOTICE](NOTICE). `logic.js` / `rules.js` implement the
+game contract from the [nexu-io/opengame](https://github.com/nexu-io/opengame) arcade-2d starter
+without including its source.
