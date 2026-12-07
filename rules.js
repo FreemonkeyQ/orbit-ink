@@ -41,15 +41,69 @@ const legacyWaypoints = [
   sky('M81 星系群',11.6e6,148.888,69.065),sky('半人马座 A 星系群',12e6,201.365,-43.019),
   sky('室女座星系团',54e6,187.706,12.391)
 ];
-const physicsVersion = 4;
+const physicsVersion = 5;
 const legacyWaypointNames = legacyWaypoints.map(p => p.name);
-// Stable names identify bodies across route revisions. Order all meeting points
-// by their actual heliocentric radii at the fixed epoch, including regions.
 const radiusKm=p=>Math.hypot(p.x,p.y,p.z);
-const waypoints = [{name:'太阳',x:0,y:0,z:0}, ...legacyWaypoints]
+
+// --- Live solar-system ephemeris -------------------------------------------
+// JPL approximate Keplerian elements (valid 1800-2050, ~1 arcmin) plus a
+// low-precision lunar theory. Everything is computed locally for the current
+// instant, so the chart shows the real present-day arrangement with no network.
+const PLANET_ELEMENTS = {
+  '水星':[.38709927,.20563593,7.00497902,252.2503235,77.45779628,48.33076593,.00000037,.00001906,-.00594749,149472.67411175,.16047689,-.12534081],
+  '金星':[.72333566,.00677672,3.39467605,181.9790995,131.60246718,76.67984255,.0000039,-.00004107,-.0007889,58517.81538729,.00268329,-.27769418],
+  '地球':[1.00000261,.01671123,-.00001531,100.46457166,102.93768193,0,.00000562,-.00004392,-.01294668,35999.37244981,.32327364,0],
+  '火星':[1.52371034,.0933941,1.84969142,-4.55343205,-23.94362959,49.55953891,.00001847,.00007882,-.00813131,19140.30268499,.44441088,-.29257343],
+  '木星':[5.202887,.04838624,1.30439695,34.39644051,14.72847983,100.47390909,-.00011607,-.00013253,-.00183714,3034.74612775,.21252668,.20469106],
+  '土星':[9.53667594,.05386179,2.48599187,49.95424423,92.59887831,113.66242448,-.0012506,-.00050991,.00193609,1222.49362201,-.41897216,-.28867794],
+  '天王星':[19.18916464,.04725744,.77263783,313.23810451,170.9542763,74.01692503,-.00196176,-.00004397,-.00242939,428.48202785,.40805281,.04240589],
+  '海王星':[30.06992276,.00859048,1.77004347,-55.12002969,44.96476227,131.78422574,.00026291,.00005105,.00035372,218.45945325,-.32241464,-.00508664],
+  '冥王星':[39.48211675,.2488273,17.14001206,238.92903833,224.06891629,110.30393684,-.00031596,.0000517,.00004818,145.20780515,-.04062942,-.01183482]
+};
+function solveKepler(M,e){
+  let E=M+e*Math.sin(M);
+  for(let i=0;i<10;i++){const d=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));E-=d;if(Math.abs(d)<1e-12)break;}
+  return E;
+}
+function planetEclipticAU(name,T){
+  const [a,e,I,L0,p0,n0,da,de,dI,dL,dp,dn]=PLANET_ELEMENTS[name];
+  const a2=a+da*T,e2=e+de*T,I2=(I+dI*T)*rad,L=L0+dL*T,p=p0+dp*T,n=(n0+dn*T)*rad;
+  const E=solveKepler(((L-p)%360)*rad,e2),xp=a2*(Math.cos(E)-e2),yp=a2*Math.sqrt(1-e2*e2)*Math.sin(E);
+  const w=p*rad-n,cw=Math.cos(w),sw=Math.sin(w),cO=Math.cos(n),sO=Math.sin(n),cI=Math.cos(I2),sI=Math.sin(I2);
+  return [
+    (cw*cO-sw*sO*cI)*xp+(-sw*cO-cw*sO*cI)*yp,
+    (cw*sO+sw*cO*cI)*xp+(-sw*sO+cw*cO*cI)*yp,
+    sw*sI*xp+cw*sI*yp
+  ];
+}
+function moonEclipticAU(T){
+  const L=218.3164477+481267.88123421*T-0.0015786*T*T;
+  const D=297.8501921+445267.1114034*T-0.0018819*T*T;
+  const M=357.5291092+35999.0502909*T-0.0001536*T*T;
+  const Mp=134.9633964+477198.8675055*T+0.0087414*T*T;
+  const F=93.272095+483202.0175233*T-0.0036539*T*T;
+  const s=x=>Math.sin(x*rad),c=x=>Math.cos(x*rad);
+  const lambda=L+6.289*s(Mp)-1.274*s(2*D-Mp)+0.658*s(2*D)+0.214*s(2*Mp)-0.186*s(M)-0.114*s(2*F);
+  const beta=5.128*s(F)+0.280*s(Mp+F)+0.277*s(Mp-F)+0.173*s(2*D-F)+0.055*s(2*D-Mp+F)+0.046*s(2*D-Mp-F)+0.033*s(2*D+Mp)+0.017*s(2*Mp-F);
+  const dist=385000.56-20905.355*c(Mp)-3699.111*c(2*D-Mp)-2955.968*c(2*D)-569.925*c(2*Mp)+48.888*c(M);
+  return [dist*c(beta)*c(lambda)/AU,dist*c(beta)*s(lambda)/AU,dist*s(beta)/AU];
+}
+function solarSystem(now){
+  const T=((now/86400000+2440587.5)-2451545)/36525;
+  const ecl={'太阳':[0,0,0]};
+  for(const name of Object.keys(PLANET_ELEMENTS))ecl[name]=planetEclipticAU(name,T);
+  const m=moonEclipticAU(T),e=ecl['地球'];
+  ecl['月球']=[e[0]+m[0],e[1]+m[1],e[2]+m[2]];
+  const ce=Math.cos(23.4392911*rad),se=Math.sin(23.4392911*rad);
+  return Object.entries(ecl).map(([name,[x,y,z]])=>({name,x:x*AU,y:(y*ce-z*se)*AU,z:(y*se+z*ce)*AU}));
+}
+// Sort the real bodies by current heliocentric radius so the catalog reads outward.
+const waypoints = solarSystem(Date.now())
   .sort((a,b)=>radiusKm(a)-radiusKm(b)).map(point=>({...point,id:point.name}));
 const indexByName=new Map(waypoints.map((point,index)=>[point.name,index]));
+const sunIndex=indexByName.get('太阳');
 const lunarLegIndex = indexByName.get('月球');
+const startIndex = indexByName.get('地球');
 const defaultDesign={speed:21.6,efficiency:84,stability:91};
 const comparisonDesign=Object.freeze({speed:15,efficiency:90,stability:78});
 const pulseStepKmS=.010;
@@ -106,35 +160,42 @@ function buildLegs(stops) {
   });
 }
 const legs=buildLegs(waypoints);
-const totalDistanceKm=legs.at(-1).startKm+legs.at(-1).distanceKm;
-const legacyLegs=buildLegs(legacyWaypoints);
-const transfers=new Map(legacyLegs.map(leg=>[leg.from*waypoints.length+leg.to,leg]));
+function distanceKm(a,b){return Math.hypot(waypoints[a].x-waypoints[b].x,waypoints[a].y-waypoints[b].y,waypoints[a].z-waypoints[b].z);}
+function nearestIndex(from,visited){
+  let best=-1,bestD=Infinity;
+  for(let i=0;i<waypoints.length;i++){
+    // The Sun is a chart origin, not a landing target.
+    if(i===from||i===sunIndex||visited.has(i))continue;
+    const d=distanceKm(from,i);
+    if(d<bestD){bestD=d;best=i;}
+  }
+  return best;
+}
+function greedyTourDistance(){
+  const visited=new Set([startIndex]);let cur=startIndex,total=0;
+  for(let n=1;n<waypoints.length;n++){
+    const next=nearestIndex(cur,visited);
+    if(next<0)break;
+    total+=distanceKm(cur,next);visited.add(next);cur=next;
+  }
+  return total;
+}
+// Total is the reference greedy tour length, used for the HUD scale.
+const totalDistanceKm=greedyTourDistance();
+const transfers=new Map();
 function activeLeg(s) {
   if(!s)return undefined;
   const to=s.transferTo;
-  let leg=legs[s.index];
-  if(Number.isInteger(to) && waypoints[to] && to!==s.index && waypoints[s.index]) {
-    const key=s.index*waypoints.length+to;
-    if(!transfers.has(key))transfers.set(key,segment(s.index,to));
-    leg=transfers.get(key);
-  }
-  // Each saved vessel keeps its own odometer through off-route transfers.
-  return leg && Number.isFinite(s.legOdometerKm) && s.legOdometerKm!==leg.startKm ?
-    {...leg,startKm:s.legOdometerKm} : leg;
-}
-function skipVisitedStops(s) {
-  // Only migrated vessels may already have visited stops farther out than
-  // their current destination. Continue to the first unvisited outward stop.
-  const visited=s.visitedIds;
-  let next=s.index+1;
-  while(next<legs.length && visited.includes(waypoints[next].id))next++;
-  if(next<waypoints.length && next!==s.index+1)s.transferTo=next;
+  if(!Number.isInteger(to)||!waypoints[to]||to===s.index||!waypoints[s.index])return undefined;
+  const key=s.index*waypoints.length+to;
+  if(!transfers.has(key))transfers.set(key,segment(s.index,to));
+  return transfers.get(key);
 }
 function profileIndex(s) {
   const leg=activeLeg(s);
   if(!leg)return 0;
-  return (leg.from===lunarLegIndex && leg.to===lunarLegIndex+1) ||
-    (leg.to===lunarLegIndex && leg.from===lunarLegIndex+1) ? lunarLegIndex : 0;
+  const earth=indexByName.get('地球'),moon=lunarLegIndex;
+  return (leg.from===earth&&leg.to===moon)||(leg.from===moon&&leg.to===earth) ? moon : 0;
 }
 function unboostedSpeedAtKm(design,index,travelledKm,remainingKm) {
   if(!legs[index])return 0;
@@ -144,15 +205,20 @@ function unboostedSpeedAtKm(design,index,travelledKm,remainingKm) {
   return Math.min(cruiseSpeedKmS(design,index),C*q/gamma(q));
 }
 function traveler(design) {
-  return {physicsVersion,design:{...design},index:0,nextIndex:1,visitedIds:[waypoints[0].id],
+  const first=nearestIndex(startIndex,new Set([startIndex]));
+  const remaining=first>=0?distanceKm(startIndex,first):0;
+  const prof=(startIndex===indexByName.get('地球')&&first===lunarLegIndex)||
+    (startIndex===lunarLegIndex&&first===indexByName.get('地球'))?lunarLegIndex:0;
+  return {physicsVersion,design:{...design},index:startIndex,nextIndex:first>=0?first:startIndex,
+    transferTo:first>=0?first:null,visitedIds:[waypoints[startIndex].id],
     legsCompleted:0,progress:0,distance:0,distanceKm:0,
-    totalDistance:totalDistanceKm,totalDistanceKm,legDistanceKm:legs[0].distanceKm,legTravelKm:0,
-    remainingKm:legs[0].distanceKm,remainingError:0,travelError:0,simError:0,properError:0,positionKm:{x:0,y:0,z:0},
-    timeScale:1,cruiseSpeedKmS:cruiseSpeedKmS(design,0),speedCeilingKmS:speedCeilingKmS(0),simElapsed:0,properElapsed:0,elapsed:0,
+    totalDistance:totalDistanceKm,totalDistanceKm,legDistanceKm:remaining,legTravelKm:0,
+    remainingKm:remaining,remainingError:0,travelError:0,simError:0,properError:0,positionKm:{x:waypoints[startIndex].x,y:waypoints[startIndex].y,z:waypoints[startIndex].z},
+    timeScale:1,cruiseSpeedKmS:cruiseSpeedKmS(design,prof),speedCeilingKmS:speedCeilingKmS(prof),simElapsed:0,properElapsed:0,elapsed:0,
     properVelocityC:0,speed:0,acceleration:0,drivePhase:'thrust',dwellTicks:0,
-    burnSeconds:0,boost:0,boostBlock:null,pulseCeilingKmS:pulseCeilingKmS(design,0),
+    burnSeconds:0,boost:0,boostBlock:null,pulseCeilingKmS:pulseCeilingKmS(design,prof),
     boostCost:0,energy:100,cooldown:0,pulseTick:null,pulseCount:0,pulseBonusKmS:0,
-    pulseStepKmS,lastPulseGainKmS:0,baseCruiseSpeedKmS:cruiseSpeedKmS(design,0),score:0};
+    pulseStepKmS,lastPulseGainKmS:0,baseCruiseSpeedKmS:cruiseSpeedKmS(design,prof),score:0};
 }
 function setup(ctx,ids) {
   const selfId=ids[0]||'player-1',startTick=ctx.tick||0;
@@ -219,7 +285,7 @@ function telemetry(s) {
   s.speedCeilingKmS=leg?speedCeilingKmS(profile):0;
   s.pulseCeilingKmS=leg?pulseCeilingKmS(s.design,profile):0;
   s.progress=leg?Math.min(1,s.legTravelKm/leg.distanceKm):1;
-  s.distance=s.distanceKm=(s.legOdometerKm??leg?.startKm??totalDistanceKm)+(leg?s.legTravelKm:0);
+  s.distance=s.distanceKm=(s.legOdometerKm??0)+(leg?s.legTravelKm:0);
   // Use the nearer endpoint as origin to preserve local displacements near a waypoint.
   const approaching=leg && s.legTravelKm>leg.distanceKm/2;
   const origin=approaching?waypoints[leg.to]:point;
@@ -232,17 +298,20 @@ function telemetry(s) {
   s.score=Math.floor((s.legsCompleted+(leg?s.progress:0))*10000);
 }
 function arrive(s) {
-  const leg=activeLeg(s);
-  if(Number.isFinite(s.legOdometerKm))s.legOdometerKm+=leg.distanceKm;
-  s.legsCompleted=(s.legsCompleted??s.index)+1;
-  s.index=leg.to;delete s.transferTo;
+  const leg=activeLeg(s);if(!leg)return;
+  s.legOdometerKm=(s.legOdometerKm||0)+leg.distanceKm;
+  s.legsCompleted=(s.legsCompleted||0)+1;
+  s.index=leg.to;
   const arrived=waypoints[s.index].id;
   if(!s.visitedIds?.includes(arrived))s.visitedIds=[...(s.visitedIds||[]),arrived];
-  if(Number.isFinite(s.legOdometerKm))skipVisitedStops(s);
-  s.legTravelKm=0; s.remainingError=0; s.travelError=0; s.remainingKm=activeLeg(s)?.distanceKm||0;
+  // Nearest unvisited body: the ship tours the real solar system instead of walking a fixed list.
+  const visited=new Set((s.visitedIds||[]).map(id=>indexByName.get(id)).filter(Number.isInteger));
+  const next=nearestIndex(s.index,visited);
+  s.transferTo=next>=0?next:null;
+  s.legTravelKm=0; s.remainingError=0; s.travelError=0; s.remainingKm=next>=0?distanceKm(s.index,next):0;
   s.properVelocityC=0; s.acceleration=0; s.boost=0; s.burnSeconds=0; s.pulseTick=null;
-  s.drivePhase=s.index===legs.length?'complete':'dwell';
-  s.dwellTicks=s.drivePhase==='dwell'?12:0;
+  s.drivePhase=next>=0?'dwell':'complete';
+  s.dwellTicks=next>=0?12:0;
 }
 // Integrate one constant proper-acceleration arc over a coordinate-time interval.
 // q = gamma*v/c is linear in t. The quotient form of dx works for both signs of a.
@@ -337,7 +406,8 @@ function designPreview(design,seconds=3600,index=0) {
   const leg=legs[index];
   if(!leg)return {cruiseSpeedKmS:0,pulseCeilingKmS:0,etaSeconds:0,distanceKm:0,acceleration:0};
   const ship=traveler(design);
-  ship.index=index;ship.remainingKm=leg.distanceKm;
+  ship.index=index;ship.transferTo=leg.to;ship.visitedIds=[waypoints[index].id];
+  ship.remainingKm=leg.distanceKm;ship.legTravelKm=0;
   const etaSeconds=estimatedArrivalSeconds(ship);
   flight(ship,Math.max(0,seconds),false);
   return {cruiseSpeedKmS:cruiseSpeedKmS(design,index),pulseCeilingKmS:pulseCeilingKmS(design,index),
@@ -363,70 +433,17 @@ function advanceRealSeconds(s,seconds) {
   updateRank(s);
   return s;
 }
-// A traveler already in flight finishes their original physical chord before
-// joining the outward route. Its independent odometer never acquires skipped km.
-function migrateTraveler(t,version,phase) {
-  const oldIndex=t.index, old=legacyLegs[oldIndex];
-  const profile=oldIndex===0?lunarLegIndex:0;
-  const base=cruiseSpeedKmS(t.design,profile);
-  if(!Number.isFinite(t.pulseBonusKmS)) {
-    const burn=Math.max(0,t.burnSeconds||0);
-    const previousGain=(t.speed||0)+burn*nominalAcceleration(t.design)*pulseThrustRatio/1000-base;
-    t.pulseBonusKmS=version===2?0:Math.max(0,Math.min(speedCeilingKmS(profile)-base,
-      Math.max((t.pulseCount||0)*pulseStepKmS,previousGain)));
-    t.burnSeconds=burn;t.lastPulseGainKmS=0;
-  }
-  if(phase==='ready') {
-    const bonus=t.pulseBonusKmS;
-    Object.assign(t,traveler(t.design));
-    applyStoredPulseBonus(t,bonus);
-    return;
-  }
-  t.index=indexByName.get(legacyWaypointNames[oldIndex]);
-  t.legsCompleted=oldIndex;
-  t.visitedIds=legacyWaypointNames.slice(0,oldIndex+1);
-  t.legOdometerKm=old?.startKm??(legacyLegs.at(-1).startKm+legacyLegs.at(-1).distanceKm);
-  if(old && t.drivePhase!=='dwell' && old.to!==t.index+1)t.transferTo=old.to;
-  if(t.drivePhase==='dwell')skipVisitedStops(t);
-  const leg=activeLeg(t);
-  if(t.drivePhase==='dwell') {
-    t.legTravelKm=0;t.remainingKm=leg?.distanceKm||0;t.remainingError=0;t.travelError=0;
-  }
-  if(version===2) {
-    // The pre-Horizons chart used different positions. Preserve displacement
-    // if it fits; only remap by fraction if the older chord was longer.
-    const traveled=Math.max(0,t.legTravelKm||0), oldLength=t.legDistanceKm;
-    t.legTravelKm=leg ? (traveled<=leg.distanceKm ? traveled :
-      leg.distanceKm*Math.min(1,oldLength>0?traveled/oldLength:0)) : 0;
-    t.remainingKm=leg?Math.max(0,leg.distanceKm-t.legTravelKm):0;
-    t.remainingError=0;t.travelError=0;
-    const k=nominalAcceleration(t.design)/1000*t.remainingKm/(C*C);
-    t.properVelocityC=Math.min(t.properVelocityC||0,qFromBeta(base/C),Math.sqrt(k*(k+2)));
-    t.boost=0;t.pulseTick=null;t.burnSeconds=0;t.acceleration=0;
-    if(!['complete','dwell'].includes(t.drivePhase))t.drivePhase=t.properVelocityC===0?'thrust':'coast';
-  }
-  t.physicsVersion=physicsVersion;t.timeScale=1;t.totalDistance=t.totalDistanceKm=totalDistanceKm;
-  t.pulseStepKmS=pulseStepKmS;t.boostCost=0;t.energy=100;t.cooldown=0;
-  telemetry(t);
-}
-function migrateFlight(s,phase=s?.phase) {
+function migrateFlight(s) {
+  // The solar-system tour is a new physics model; older fixed-route saves cannot be
+  // mapped onto it, so they start a fresh vessel instead of teleporting.
   if(!s)return null;
-  if(s.physicsVersion===physicsVersion)return s;
-  if(![2,3].includes(s.physicsVersion))return null;
-  const version=s.physicsVersion;
-  if(!Number.isInteger(s.index)||!legacyWaypoints[s.index])return null;
-  for(const t of [s,...(s.rivals||[])])migrateTraveler(t,version,phase);
-  if(s.players?.[s.selfId])s.players[s.selfId].x=s.distanceKm;
-  return s;
+  return s.physicsVersion===physicsVersion?s:null;
 }
 function compareTravel(a,b) {
   if(a.drivePhase==='complete' && b.drivePhase==='complete')return a.elapsed-b.elapsed;
-  const difference=b.distanceKm-a.distanceKm;
-  if(difference)return difference;
-  if(a.index===b.index && a.transferTo===b.transferTo && a.legOdometerKm===b.legOdometerKm) {
-    return b.legTravelKm-a.legTravelKm || a.remainingKm-b.remainingKm;
-  }
-  return 0;
+  const av=a.visitedIds?.length||0,bv=b.visitedIds?.length||0;
+  if(av!==bv)return bv-av;
+  return (b.progress||0)-(a.progress||0)||(b.legTravelKm||0)-(a.legTravelKm||0);
 }
 function applyAction(s,id,action,ctx) {
   if(!action||typeof action!=='object')return s;
@@ -465,5 +482,5 @@ function referenceRoute(){return [{fromTick:1,toTick:10000,action:{type:'boost'}
 function summarize(s){return {phase:s.phase,tick:s.tick,index:s.index,rank:s.rank,elapsed:s.elapsed,
   speed:s.speed,distanceKm:s.distanceKm,properElapsed:s.properElapsed,simElapsed:s.simElapsed,pulseCount:s.pulseCount};}
 
-globalThis.OrbitRules = { meta, C, AU, LY, G, physicsVersion, legacyWaypointNames, waypoints, lunarLegIndex, comparisonDesign, pulseStepKmS, nominalAcceleration, flightReferences, speedCeilingKmS, cruiseSpeedKmS, pulseCeilingKmS, applyStoredPulseBonus, legs, totalDistanceKm, activeLeg, profileIndex, unboostedSpeedAtKm, setup, validateAction, recommendedTimeScale, estimatedArrivalSeconds, designPreview, advanceRealSeconds, migrateFlight, compareTravel, applyAction, isGameOver, viewFor, pilot, referenceRoute, summarize };
+globalThis.OrbitRules = { meta, C, AU, LY, G, physicsVersion, legacyWaypointNames, waypoints, lunarLegIndex, startIndex, comparisonDesign, pulseStepKmS, nominalAcceleration, flightReferences, speedCeilingKmS, cruiseSpeedKmS, pulseCeilingKmS, applyStoredPulseBonus, legs, totalDistanceKm, activeLeg, profileIndex, unboostedSpeedAtKm, setup, validateAction, recommendedTimeScale, estimatedArrivalSeconds, designPreview, advanceRealSeconds, migrateFlight, compareTravel, applyAction, isGameOver, viewFor, pilot, referenceRoute, summarize };
 })();

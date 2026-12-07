@@ -40,22 +40,15 @@ for (const r of [module, browser.OrbitRules]) {
   const s = r.setup({ tick: 0 }, ['test']);
   r.advanceRealSeconds(s, 10);
   assert.equal(s.phase, 'playing');
-  assert.equal(r.waypoints[s.nextIndex].name, '水星');
-  assert.ok(Math.abs(s.distanceKm - .4903325) < 1e-8);
+  // The ship launches from Earth and heads for the nearest body (the Moon).
+  assert.equal(r.waypoints[s.index].name, '地球');
+  assert.equal(r.waypoints[s.nextIndex].name, '月球');
+  assert.ok(s.distanceKm > 0);
 
+  // Older fixed-route saves reset to a fresh solar-system vessel.
   const old = r.setup({ tick: 0 }, ['old']);
-  const lunarKm = r.legs[r.lunarLegIndex].distanceKm;
-  Object.assign(old, {
-    physicsVersion: 3, index: 0, rivals: [], legDistanceKm: lunarKm,
-    legTravelKm: 100, remainingKm: lunarKm - 100, pulseBonusKmS: .06,
-  });
-  r.migrateFlight(old, 'playing');
-  assert.equal(r.waypoints[old.index].name, '地球');
-  assert.equal(r.waypoints[old.nextIndex].name, '月球');
-  assert.equal(old.distanceKm, 100);
-  r.advanceRealSeconds(old, r.estimatedArrivalSeconds(old) + .1);
-  assert.equal(r.waypoints[old.nextIndex].name, '火星');
-  assert.equal(old.pulseBonusKmS, .06);
+  Object.assign(old, { physicsVersion: 3, index: 0, rivals: [] });
+  assert.equal(r.migrateFlight(old, 'playing'), null);
 }
 
-console.log('OK: both engines, 10 s, 0.4903325 km, legacy Moon-to-Mars transfer');
+console.log('OK: both engines, live solar-system tour, legacy saves reset');

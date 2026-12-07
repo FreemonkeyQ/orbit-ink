@@ -26,8 +26,9 @@
 
   // rules.js supplies the same fixed heliocentric ICRF positions used by the
   // flight server. A chart node and a ship go through exactly the same transform.
-  const solarEndIndex = waypoints.findIndex(point=>point.name==='奥尔特云');
-  const eclipticAU = waypoints.slice(0, solarEndIndex+1).map(({x,y,z}) => ({
+  // The live catalog holds exactly the Sun, planets, Moon and Pluto.
+  const solarEndIndex = waypoints.length - 1;
+  const eclipticAU = waypoints.map(({x,y,z}) => ({
     x:x / AU,
     y:(y * cosTilt + z * sinTilt) / AU,
     z:(z * cosTilt - y * sinTilt) / AU
