@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-07
+
+### Fixed
+
+- **The AI refinement hint no longer points at something unreachable.** A statically hosted copy
+  used to say "join the shared airspace to use refinement" once a sketch was valid, but such a
+  copy has no shared airspace and no way to reach one. It now says refinement needs the Node
+  service and how to start it. When a real connection merely drops, the hint says so instead.
+
+
 ## [1.3.2] - 2026-12-07
 
 ### Changed
@@ -115,7 +125,8 @@ First open-source release.
   model quota by accident. `codex` and `openai` remain available.
 - `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
 
-[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.3...HEAD
+[1.3.3]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.1...v1.3.0

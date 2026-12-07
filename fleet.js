@@ -407,5 +407,5 @@
     if (!isOnline()) return false;
     try { await enqueue({type:'profile', username, avatar}); return true; } catch { return false; }
   }
-  window.Fleet={connect,action,requestId,createShip,control,setProfile,refresh:draw,ownerId:()=>ownId,current:()=>world,available:isOnline,fresh:()=>freshIdentity,id:currentId,focusId:()=>selected||currentId(),focus,camera:activeCam,setCamera};
+  window.Fleet={connect,action,requestId,createShip,control,setProfile,refresh:draw,ownerId:()=>ownId,current:()=>world,available:isOnline,network:()=>networkAllowed,fresh:()=>freshIdentity,id:currentId,focusId:()=>selected||currentId(),focus,camera:activeCam,setCamera};
 }());

@@ -237,6 +237,8 @@
     [/^再画几笔，补全机身轮廓。$/, () => 'Add a few strokes to complete the outline.'],
     [/^画出你的飞船，就能生成精绘。$/, () => 'Draw your ship to generate a refinement.'],
     [/^连接共享空域后可使用精绘。$/, () => 'Join the shared airspace to use refinement.'],
+    [/^共享空域连接已断开，正在重连…$/, () => 'Shared airspace connection dropped, reconnecting…'],
+    [/^AI 精绘需要 Node 服务：在项目目录运行 node server\.mjs，打开它打印的地址。$/, () => 'AI refinement needs the Node service: run node server.mjs in the project directory and open the address it prints.'],
     [/^精绘服务暂时无法连接。$/, () => 'The refinement service is unreachable.'],
     [/^正在连接精绘服务…$/, () => 'Connecting to the refinement service…'],
     [/^本服务已关闭 AI 精绘。$/, () => 'AI refinement is disabled on this service.'],

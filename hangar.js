@@ -590,7 +590,11 @@
     async function updateCapability() {
       const request = ++configRequest;
       if (!window.Fleet?.available()) {
-        capability = {enabled:false, notice:'连接共享空域后可使用精绘。'};
+        // A statically hosted copy has no service at all, so saying "connect to the shared
+        // airspace" points at something that cannot be reached from here.
+        capability = {enabled:false, notice: window.Fleet?.network?.()
+          ? '共享空域连接已断开，正在重连…'
+          : 'AI 精绘需要 Node 服务：在项目目录运行 node server.mjs，打开它打印的地址。'};
       } else {
         try {
           const result = await api('config');
