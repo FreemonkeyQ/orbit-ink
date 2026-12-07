@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-07
+
+### Fixed
+
+- **A statically hosted page no longer shows a broken "Join shared airspace" link.** The entry
+  pointed at the page's own origin on port 4173, which is not a real address, so clicking it
+  failed to connect. A static copy has no shared airspace to join, so the entry is now hidden
+  there. It remains on a `file://` copy, where it usefully points at a local dev server, and a
+  page served by `server.mjs` reaches the airspace on its own origin.
+- The port-4173 fallback probe is removed. A page served by the service reaches it on the same
+  origin, and a static copy never attempts a connection at all.
+
+
 ## [1.2.0] - 2026-12-07
 
 ### Changed
@@ -67,7 +80,8 @@ First open-source release.
   model quota by accident. `codex` and `openai` remain available.
 - `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
 
-[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/FreemonkeyQ/orbit-ink/releases/tag/v1.0.0

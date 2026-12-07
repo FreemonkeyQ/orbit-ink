@@ -7,11 +7,11 @@
   const networkAllowed = !!document.querySelector('meta[name="orbit-ink-network"][content="on"]');
   const previewPage = /\/api\/(?:openmotion\/)?games\/[^/]+\/play(?:\/|$)/i.test(location.pathname);
   const autoConnect = networkPage && networkAllowed && !previewPage;
+  // Where a shared airspace is reachable from this page. A page served by the Node service
+  // reaches it on the same origin. A file:// copy can still point at a local dev server. A
+  // statically hosted copy has none at all, so it never shows an entry link.
   const roomURL = networkPage ? new URL('/', location.href) : new URL('http://localhost:4173/');
-  roomURL.port = '4173';
-  // A dev server on port 4173 can only be reached from the machine or the LAN it runs on.
-  // On a public static host there is nothing to fall back to, so skip the probe entirely.
-  const localHost = /^(localhost|127(?:\.\d+){3}|\[::1\]|10(?:\.\d+){3}|192\.168(?:\.\d+){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d+){2}|[^.]+\.local)$/i.test(location.hostname);
+  const inviteable = !networkPage;
   let config, ui, connection, ownId = '', token = '', service = '', world = null, freshIdentity = false;
   let status = '', stream = null, lastEvent = 0, lastStreamAttempt = 0, failures = 0;
   let checking = false, watch = 0, retry = 0, reconnectDelay = 1500, redrawTimer = 0;
@@ -154,7 +154,7 @@
     ui.statusText.textContent = messages[status] || '连接共享航线中…';
     ui.counts.textContent = synced ? new Set(pilots.filter(p => p.online).map(p => p.ownerId || p.id)).size + ' 人在线' + (me?.rank ? '　·　当前飞船第 '+me.rank+' 名' : '') : status==='offline' && !haveSnapshot ? pilots.length+' 艘飞船' : '';
     ui.retryButton.hidden = status !== 'offline' || !autoConnect;
-    ui.entry.hidden = synced || status === 'connecting'; ui.table.hidden = !haveSnapshot && (status==='connecting' || !pilots.length); ui.copy.hidden = !synced;
+    ui.entry.hidden = !inviteable || synced || status === 'connecting'; ui.table.hidden = !haveSnapshot && (status==='connecting' || !pilots.length); ui.copy.hidden = !synced;
     ui.camera.hidden = false; ui.cameraTitle.textContent = '追踪　' + (observed?.name || observed?.ship?.name || '我的飞船');
     const ids = new Set();
     const ordered = [...pilots].sort((a,b) => (a.rank || 999999) - (b.rank || 999999) || String(a.id).localeCompare(String(b.id)));
@@ -314,7 +314,7 @@
     if (connection) return connection;
     clearTimeout(retry);clearInterval(watch);watch=0;
     if (!autoConnect) {setStatus('offline');return Promise.resolve(false);}
-    const bases=service ? [service] : Array.from(new Set([location.origin,...(localHost?[roomURL.origin]:[])]));
+    const bases=service ? [service] : [location.origin];
     setStatus(ownId?'reconnecting':'connecting');
     connection=(async()=>{
       for (const base of bases) {
