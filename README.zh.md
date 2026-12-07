@@ -7,6 +7,10 @@
 [![CI](https://github.com/FreemonkeyQ/orbit-ink/actions/workflows/ci.yml/badge.svg)](https://github.com/FreemonkeyQ/orbit-ink/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+![Orbit Ink — 画船、发射、星空流动](docs/orbit-ink-demo.gif)
+
+> 如果觉得有意思，给个 star 能让更多人找到它。
+
 ![Orbit Ink — 太阳系航线图](docs/screenshots/flight-deck-desktop.webp)
 
 ## 这是什么

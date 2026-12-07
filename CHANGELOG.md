@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
+### Added
+
+- **Demo GIF in both READMEs.** A 9.7-second capture of the real game: draw a ship on the
+  design bench, it equips and launches by itself, the star field streams past, then the flight
+  instruments open.
+- **Social preview image** (`docs/social-preview.png`, 1280×640) and Open Graph / Twitter card
+  tags on the page, so a shared link shows a card instead of a blank preview.
+- A one-line star invitation under the demo link in both READMEs.
+
+
 ## [1.2.1] - 2026-12-07
 
 ### Fixed
@@ -80,7 +92,8 @@ First open-source release.
   model quota by accident. `codex` and `openai` remain available.
 - `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
 
-[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.0.0...v1.1.0

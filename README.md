@@ -7,6 +7,10 @@
 [![CI](https://github.com/FreemonkeyQ/orbit-ink/actions/workflows/ci.yml/badge.svg)](https://github.com/FreemonkeyQ/orbit-ink/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+![Orbit Ink — draw a ship, launch it, watch the sky stream past](docs/orbit-ink-demo.gif)
+
+> If you like it, a star helps other people find it.
+
 ![Orbit Ink — the solar-system route chart](docs/screenshots/flight-deck-desktop.webp)
 
 ## What it is
