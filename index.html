@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#070e1b">
+<title>星际手稿 · Orbit Ink</title><link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="fleet.css">
+</head>
+<body class="flight-home">
+<main id="game" aria-label="星际手稿 · 2.5D 共享星图">
+ <div class="viewport" id="deck">
+  <canvas id="space" aria-label="航行星图。拖动平移，滚轮或双指捏合缩放"></canvas>
+  <header class="sky-header">
+   <div class="sky-brand"><span class="insignia" aria-hidden="true"></span><strong>ORBIT INK</strong><span>星际手稿</span></div>
+   <div class="sky-connection"><span class="signal"></span><span id="cam-mode">接入空域</span></div>
+   <nav class="sky-actions" aria-label="飞行操作">
+    <button id="design" class="sky-design"><i data-i="ship"></i><span>我的机库</span></button>
+    <button id="open-menu" class="sky-tool" title="菜单" aria-label="菜单"><i data-i="menu"></i></button>
+   </nav>
+  </header>
+  <div class="solar-caption" hidden>
+   <label class="solar-heading"><select id="solar-object" aria-label="在太阳系中定位天体"><option value="all">太阳系</option></select><i data-i="chevron"></i></label>
+   <span id="solar-meta">航线示意 · 天体与间距非等比</span>
+   <button type="button" id="solar-route" aria-pressed="false" title="查看固定历元的真实天体方位"><i data-i="route"></i><span>星位图</span></button>
+  </div>
+  <button id="self-camera" class="look-self" hidden>回到我的飞船</button>
+  <div class="flight-hud">
+   <div class="hud-destination"><div class="loc-label"><i data-i="locator"></i><span id="sector">SOL SYSTEM</span></div>
+    <h1 id="location">太阳</h1><div class="hud-course"><span id="leg">前往水星</span><span id="arrival" class="arrival" role="status"></span></div>
+   </div>
+   <div class="hud-controls">
+    <button class="speed-readout" id="open-instruments" aria-label="我的航速与并排测速" title="查看速度差、并排测速与到达时间">
+     <span class="speed-heading"><span>我的航速</span><span class="speed-clock"><i data-i="timer"></i><span id="elapsed">00:00</span></span></span>
+     <span class="speed-number"><strong id="speed">0</strong><small id="speed-unit">m/s</small></span>
+     <span class="speed-rail" aria-hidden="true"><b id="my-pace-bar"></b><i id="other-pace-mark"></i></span>
+     <span class="speed-difference" id="pace-summary">起飞后测速</span>
+    </button>
+    <div class="engine-controls"><button class="sky-tool pause-flight" id="pause" title="暂停或继续（P）" aria-label="暂停或继续" hidden><i data-i="pause"></i></button>
+     <button class="burn" id="start"><i data-i="rocket"></i><span id="start-label">发射飞船</span><kbd>SPACE</kbd></button></div>
+   </div>
+  </div>
+ </div>
+</main>
+<dialog id="garage-dialog" class="utility-dialog garage-dialog" aria-labelledby="garage-title">
+ <div class="dialog-header"><h2 id="garage-title">我的机库</h2><button type="button" class="icon-btn" id="garage-close" aria-label="关闭机库"><i data-i="close"></i></button></div>
+ <div id="garage-ships" role="group" aria-label="我的飞船"></div>
+ <div class="garage-actions">
+  <button type="button" id="garage-edit"><i data-i="pencil"></i>编辑当前飞船</button>
+  <button type="button" id="garage-new"><i data-i="ship"></i>新建飞船</button>
+ </div>
+</dialog>
+<dialog id="systems-dialog" class="utility-dialog systems-dialog" aria-labelledby="system-heading">
+ <div class="dialog-header"><h2 id="system-heading">飞行菜单</h2><button class="icon-btn" id="systems-close" aria-label="关闭"><i data-i="close"></i></button></div>
+ <div id="menu-content" class="cockpit-menu">
+  <button id="open-fleet"><i data-i="rank"></i>舰队排名</button>
+  <button data-panel="instruments"><i data-i="speed"></i>飞行仪表</button><button data-panel="atlas"><i data-i="orbit"></i>星际图鉴</button>
+  <button data-panel="log"><i data-i="history"></i>航行记录</button><button id="help"><i data-i="book"></i>飞行指南</button>
+  <button id="change-view"><i data-i="orbit"></i><span>切换至 3D 环绕</span></button><button id="sound"><i data-i="mute"></i><span>开启音效</span></button><button id="immersive"><i data-i="expand"></i><span>隐藏界面</span></button>
+ </div>
+ <div id="fleet-panel" aria-label="共享空域排行榜" hidden></div>
+ <div id="instrument-content" hidden>
+  <section class="inst-overview" aria-label="飞行概况">
+   <div class="inst-primary">
+    <div class="inst-velocity">
+     <h3>当前航速</h3>
+     <div class="inst-speed"><strong id="instrument-speed">0</strong><span id="instrument-speed-unit">m/s</span></div>
+     <span id="drive-phase">整备待发</span>
+    </div>
+    <div class="inst-upgrade">
+     <h3><i data-i="bolt"></i>永久增速</h3>
+     <strong id="instrument-boost-gain">+0 m/s</strong>
+     <span id="instrument-boost-count">已加速 0 次</span>
+     <p id="instrument-boost-benefit"></p>
+    </div>
+   </div>
+   <dl class="inst-leg">
+    <div><dt>下一站</dt><dd id="tele-to">水星</dd></div>
+    <div><dt>剩余距离</dt><dd id="instrument-remaining">—</dd></div>
+    <div><dt>预计剩余航时</dt><dd id="leg-eta">—</dd></div>
+   </dl>
+   <div class="distance-track"><b id="leg-fill"></b></div>
+   <div class="distance-caption"><span>从 <b id="tele-from">太阳</b> 已飞 <b id="travelled">0 km</b></span><span>全长 <b id="leg-length">—</b></span></div>
+  </section>
+  <section class="inst-nearby" aria-labelledby="nearby-heading">
+   <div class="inst-nearby-head">
+    <h3 id="nearby-heading">附近飞船</h3>
+    <label class="inst-limit">显示上限
+     <select id="nearby-limit"><option value="0">0 艘</option><option value="1">1 艘</option><option value="3" selected>3 艘</option><option value="5">5 艘</option><option value="8">8 艘</option></select>
+    </label>
+   </div>
+   <div id="nearby-ships"><p class="nearby-empty">等待附近飞船的位置…</p></div>
+  </section>
+  <details class="inst-detail pace-study" id="pace-study">
+   <summary><i data-i="speed"></i><span id="pace-heading">同航段测速</span></summary>
+   <div class="inst-detail-body">
+    <div class="pace-head"><p id="pace-method"></p><button id="sample-pace" type="button">重新取样</button></div>
+    <div class="pace-lane own-lane"><div><span>我的飞船</span><b id="test-own-distance">—</b></div><div class="pace-lane-line"><i></i><b></b></div></div>
+    <div class="pace-lane ref-lane"><div><span id="test-other-name">货运参考机</span><b id="test-other-distance">—</b></div><div class="pace-lane-line"><i></i><b></b></div></div>
+    <div class="pace-scale"><span>0</span><span id="test-scale">—</span></div>
+    <div id="race-gap"></div><div id="arrival-difference"></div>
+   </div>
+  </details>
+  <details class="inst-detail"><summary><i data-i="deck"></i><span>航行参数</span></summary>
+   <div class="inst-detail-body">
+    <dl class="instrument-ledger">
+     <div><dt>机型巡航设定</dt><dd id="cruise-speed">—</dd></div>
+     <div><dt>固有加速度</dt><dd id="accel-rate">0 m/s²</dd></div>
+     <div><dt>参考系经过时间</dt><dd id="sim-time">0 s</dd></div>
+     <div><dt>船上经过时间</dt><dd id="proper-time">0 s</dd></div>
+     <div><dt>时钟速率</dt><dd id="warp-rate">—</dd></div>
+     <div><dt>引擎能量</dt><dd id="energy-value">100%</dd></div>
+     <div><dt>已抵达航点</dt><dd><span id="visited">01</span> <small id="total">/ 29</small></dd></div>
+     <div><dt>舰队排名</dt><dd><span id="rank">—</span> <small id="rank-total"></small></dd></div>
+    </dl>
+    <div class="instrument-links"><button type="button" class="text-btn" id="physical-help">物理模型<i data-i="help"></i></button><button type="button" class="text-btn" id="all-route">航点目录<i data-i="arrow"></i></button></div>
+    <div class="system-foot"><span id="sys"></span><span id="utc"></span><span id="saved">航行数据保存在本机</span></div>
+   </div>
+  </details>
+  <details class="inst-detail"><summary><i data-i="ship"></i><span>我的飞船</span><span id="ship-name" class="inst-detail-value"></span></summary>
+   <div class="inst-detail-body instrument-ship"><div class="blueprint"><canvas id="schematic" aria-label="我的飞船外观"></canvas></div><div id="ship-stats" class="ship-stats"></div></div>
+  </details>
+ </div>
+</dialog>
+<dialog id="utility-dialog" class="utility-dialog"><div class="dialog-header"><div><span id="dlg-en" class="mission-tag"></span><h2 id="dlg-title"></h2></div><button id="dlg-close" class="icon-btn" aria-label="关闭"><i data-i="close"></i></button></div><div id="dlg-body"></div></dialog>
+<div class="sr" id="announce" role="status"></div>
+<script src="icons.js"></script><script src="rules.js"></script><script src="ship3d.js"></script><script src="hangar.js"></script><script src="universe3d.js"></script><script src="solar-geometry.js"></script><script src="solar-bodies.js"></script><script src="solar-map.js"></script><script src="cosmos.js"></script><script src="fleet.js"></script><script src="practice-fleet.js"></script><script src="client.js"></script>
+</body></html>

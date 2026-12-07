@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.wrangler/
+
+# Local runtime state (ORBIT_DATA_DIR defaults to ~/.orbit-ink, outside the repo)
+.orbit-ink/
+ship-art/
+
+# Environment and secrets
+.env
+.env.*
+*.local
+
+# Logs and OS noise
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Unreferenced by any code and absent from design/assets.csv, so its provenance is
+# unknown. Kept out of the public repo until that is resolved.
+assets/fleet-preview.png

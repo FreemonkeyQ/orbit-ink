@@ -1,0 +1,16 @@
+{
+  "name": "orbit-ink",
+  "version": "1.0.0",
+  "private": true,
+  "description": "星际手稿 · Orbit Ink — 画一艘飞船，从太阳飞往室女座星系团的共享太空飞行游戏",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node scripts/check-rules-sync.mjs",
+    "test": "node scripts/integration.mjs",
+    "verify": "npm run check && npm test"
+  }
+}

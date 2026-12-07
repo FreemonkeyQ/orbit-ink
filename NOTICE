@@ -1,0 +1,51 @@
+# NOTICE
+
+Orbit Ink / 星际手稿
+Copyright (c) 2026 FreemonkeyQ
+
+The source code in this repository is licensed under the MIT License. See
+[LICENSE](LICENSE). Third-party material listed below is **not** covered by that
+license and remains subject to its own terms.
+
+## OpenMotion
+
+`logic.js` (and its classic-script wrapper `rules.js`) implements the game
+contract defined by the **arcade-2d** starter kit from
+[nexu-io/opengame](https://github.com/nexu-io/opengame) (Apache-2.0): the six
+exports plus `referenceRoute` and `summarize`, the `meta` descriptor, and the
+`state.players[selfId]` model with `phase` in `playing|win|loss`.
+
+No starter source code is included in this repository. A line-by-line
+comparison against `templates/game-kits/arcade-2d/` finds one identical
+statement in `logic.js` (the `meta` descriptor) and two generic idioms in
+`client.js` (`addEventListener('keydown', …)`, `requestAnimationFrame(frame)`).
+Everything else is original work written for this project.
+
+Thanks to the OpenMotion / OpenGame authors for publishing the contract as an
+extension point.
+
+## NASA and JPL imagery
+
+The following files are third-party works, redistributed under their own terms.
+They are **not** MIT licensed. Retain this attribution if you reuse them.
+
+| File | Credit | Terms |
+| --- | --- | --- |
+| `assets/earth.jpg` | NASA Johnson Space Center, Apollo 17 crew, AS17-148-22727. Colour adjusted. | NASA media usage guidelines |
+| `assets/moon.jpg` | NASA GSFC / Arizona State University, Lunar Reconnaissance Orbiter. Colour adjusted. | NASA media usage guidelines |
+| `assets/earth-map.jpg` | NASA Goddard Space Flight Center / Reto Stöckli and Robert Simmon. The Blue Marble (2002), `land_ocean_ice_cloud_2048.jpg`. Resized and JPEG-compressed. | NASA media usage guidelines |
+| `assets/moon-map.jpg` | NASA's Scientific Visualization Studio / Ernie Wright. CGI Moon Kit, `lroc_color_2k.jpg`, from LROC data by NASA/GSFC/Arizona State University. JPEG-compressed. | NASA media usage guidelines |
+| `assets/mars-map.jpg` | Courtesy NASA/JPL-Caltech/USGS. Viking Mars global mosaic, `mar0kuu2.jpg`. | [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) |
+| `assets/jupiter-map.jpg` | Courtesy NASA/JPL-Caltech. Voyager images processed by David Seal, `jup0vss1.jpg`. | [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) |
+| `assets/saturn-map.jpg` | Courtesy NASA/JPL-Caltech. Saturn artwork by Don Davis, `sat0fds1.jpg`. The depicted storms are fictional. | [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) |
+
+## Generated and original assets
+
+| File | Origin |
+| --- | --- |
+| `assets/deep-field.jpg` | Generated locally by this project's own renderer. Original. |
+| `assets/refinement-sketch.png` | Drawn in-game during browser acceptance testing. Original. |
+| `assets/refinement-example.png` | AI-generated image, conditioned on `refinement-sketch.png`. Produced with a local Codex plan; no third-party source image. |
+| `assets/icon.svg`, interface icons, planet/star/galaxy renderer, brush strokes, Web Audio instrument sounds | Authored for this project. Original. |
+
+Per-file provenance is tracked in [design/assets.csv](design/assets.csv).
