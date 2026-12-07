@@ -14,7 +14,7 @@ Tested with wrangler 4.171.0. The scripts call `npx wrangler@4.171.0`, so nothin
 
 | node server.mjs | Worker |
 | --- | --- |
-| `node:vm` loading `rules.js` + `hangar.js` | `import * as rules from '../../logic.js'`; `hangar.js` wrapped by `worker/build-assets.mjs` |
+| `node:vm` loading `rules.js` + `hull.js` + `hangar.js` | `import * as rules from '../../logic.js'`; `hull.js` and `hangar.js` wrapped by `worker/build-assets.mjs` |
 | `fleet.json` on disk | Durable Object storage, one instance named `orbit-ink` |
 | `setInterval(synchronizeWorld, 30)` | Durable Object `alarm()`, rescheduled every second |
 | SSE over `http.ServerResponse` | `ReadableStream` from the same API shape |
@@ -26,8 +26,12 @@ talks to the same `/api/fleet/*` endpoints.
 
 ## What differs
 
-- **AI refinement is off.** A Worker cannot run the Codex CLI, and storing generated PNGs would
-  need R2. The endpoints answer "disabled" and the client falls back to the hand-drawn ship.
+- **AI refinement runs on Workers AI.** The Worker calls FLUX.2 [klein] through the Cloudflare
+  REST API with `CF_AI_TOKEN`, so no R2 bucket is needed: the JPEG comes back as a data URL and
+  the client keeps it in `localStorage`. With the token unset the bench reports the service as
+  unavailable and ships hand-drawn hulls as they are. A drawing can always be stored; a new
+  ship asks for one refinement before launching, and a failed refinement or the explicit
+  "hand-drawn" choice falls back to the sketch instead of blocking the launch.
 - **The clock is an alarm.** Ships advance in one-second steps rather than thirty per second.
   Distances are computed from real elapsed time, so the result matches the Node server exactly —
   verified: 10 s of thrust gives 0.4903325 km and 98.07 m/s in both, and a live page saw its
@@ -51,15 +55,16 @@ The same checks the Node service passes apply here: join, launch, pulses (replay
 does not double-count), pause, return, profiles, invalid input rejected with 400, and requests
 without a token rejected with 401.
 
-## Enabling AI refinement later
+## AI refinement on Workers AI
 
-Add an R2 bucket for the images and set the provider to the API mode:
+The endpoint is already wired: `/api/fleet/art/refine` posts the sketch to
+`@cf/black-forest-labs/flux-2-klein-4b` and returns the edited image. It needs one secret:
 
 ```sh
-npx wrangler secret put ORBIT_ART_API_KEY
-npx wrangler secret put ORBIT_ART_BASE_URL   # optional, https or a localhost endpoint
+npx wrangler secret put CF_AI_TOKEN    # account API token with Workers AI: Run
 ```
 
-Then change `ORBIT_ART_PROVIDER` in `wrangler.jsonc` and implement the `/api/fleet/art/*`
-routes in `worker/src/world.js` against R2. The current Worker answers "disabled" on purpose, so
-a deployment never spends a quota by accident.
+`CF_ACCOUNT_ID` is a plain var in `wrangler.jsonc`. The free tier is 10,000 Neurons/day, so a
+deployment never spends money by accident; when the token is missing or the model fails, the
+game keeps working with hand-drawn hulls. Generated images stay on the player's machine
+(localStorage), not in a bucket.

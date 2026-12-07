@@ -198,6 +198,7 @@
   // patterns handles the recurring shapes. Anything unmatched falls back to Chinese.
   const PATTERNS = [
     [/^脉冲 \+(\d+(?:\.\d+)?) m\/s$/, m => `Pulse +${m[1]} m/s`],
+    [/^观察 (.+)$/, m => `Watching ${t(m[1])}`],
     [/^(\d+) 人在线$/, m => `${m[1]} online`],
     [/^(\d+) 人在线　·　当前飞船第 (\d+) 名$/, m => `${m[1]} online · your ship is #${m[2]}`],
     [/^当前飞船第 (\d+) 名$/, m => `Your ship is #${m[1]}`],
@@ -260,6 +261,7 @@
     [/^上一张草图正在精绘。$/, () => 'The previous sketch is still refining.'],
     [/^生成未完成，可重试。$/, () => 'Generation did not finish. Retry.'],
     [/^请补全机身和机翼，再装配。$/, () => 'Complete the hull and wings before equipping.'],
+    [/^先完成精绘，再装配。$/, () => 'Finish the refinement before equipping.'],
     [/^请先为这架飞行器命名。$/, () => 'Name this ship first.'],
     [/^机型超过共享画板容量，请减少笔画或清空后重画。$/, () => 'This design exceeds the shared board capacity. Reduce strokes or clear and redraw.'],
     [/^先画出你的第一艘飞船。$/, () => 'Draw your first ship first.'],
@@ -314,12 +316,17 @@
   function t(source) { return lang === 'en' ? (EN[source] ?? source) : source; }
 
   function translateText(node) {
-    const raw = originals.has(node) ? originals.get(node) : node.nodeValue;
-    if (!originals.has(node)) originals.set(node, raw);
-    const trimmed = raw.trim();
-    if (!trimmed) return;
-    const value = raw.replace(trimmed, resolve(trimmed));
-    if (node.nodeValue !== value) node.nodeValue = value;
+    const current = node.nodeValue;
+    let record = originals.get(node);
+    if (!record) record = { source: current, output: null };
+    // The page replaced this text itself: treat the new value as a fresh source string.
+    else if (current !== record.output) record.source = current;
+    originals.set(node, record);
+    const trimmed = record.source.trim();
+    if (!trimmed) { record.output = current; return; }
+    const value = record.source.replace(trimmed, resolve(trimmed));
+    record.output = value;
+    if (current !== value) node.nodeValue = value;
   }
 
   function translateElement(el) {
@@ -328,9 +335,14 @@
       const key = name + '\u0000';
       let store = originals.get(el);
       if (!store) { store = {}; originals.set(el, store); }
-      if (!(key in store)) store[key] = el.getAttribute(name);
-      const next = resolve(store[key]);
-      if (el.getAttribute(name) !== next) el.setAttribute(name, next);
+      const current = el.getAttribute(name);
+      let record = store[key];
+      if (!record) record = store[key] = { source: current, output: null };
+      // The page updated the attribute itself (sound toggle, camera view): re-read the source.
+      else if (current !== record.output) record.source = current;
+      const next = resolve(record.source);
+      record.output = next;
+      if (current !== next) el.setAttribute(name, next);
     }
   }
 

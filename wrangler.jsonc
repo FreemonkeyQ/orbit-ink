@@ -33,13 +33,11 @@
   ],
 
   "vars": {
-    "ORBIT_ART_PROVIDER": "off",
-    "CF_ACCOUNT_ID": "92ca1fd107405a3839871ae8277a37f3",
-    "ORBIT_ART_MODEL": "gpt-image-1.5"
+    "CF_ACCOUNT_ID": "92ca1fd107405a3839871ae8277a37f3"
   },
 
-  // Only needed when AI refinement is enabled:
-  //   npx wrangler secret put ORBIT_ART_API_KEY
-  //   npx wrangler secret put ORBIT_ART_BASE_URL
+  // AI refinement runs on Workers AI (FLUX.2 klein). Without this token the game still plays
+  // and the bench simply ships hand-drawn hulls.
+  //   npx wrangler secret put CF_AI_TOKEN
   "observability": { "enabled": true }
 }

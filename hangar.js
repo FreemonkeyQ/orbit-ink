@@ -8,6 +8,7 @@
     ['冰川蓝', '#70c8ff'], ['极光青', '#79e1b5'], ['星云紫', '#bdabff']
   ];
   const geometryCache = new WeakMap();
+  const { measure } = window.OrbitHull;
 
   function defaultShip() {
     return { type: 'falcon', name: '游隼一号', strokes: [] };
@@ -15,106 +16,6 @@
 
   function isCustom(ship) {
     return ship && ship.type === 'drawing' && Array.isArray(ship.strokes);
-  }
-
-  function bounds(strokes) {
-    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-    for (const stroke of strokes) {
-      const margin = stroke.width / 2;
-      for (const [x, y] of stroke.points) {
-        left = Math.min(left, x - margin);
-        top = Math.min(top, y - margin);
-        right = Math.max(right, x + margin);
-        bottom = Math.max(bottom, y + margin);
-      }
-    }
-    return { left, top, right, bottom, width: right - left, height: bottom - top };
-  }
-
-  // Rasterise a column profile so metrics depend on the outline, regardless of input sampling rate.
-  // A ship has to be a closed hull. Rasterise the strokes, flood from the border, and any area
-  // the fill cannot reach is enclosed. A single line or an open arc encloses nothing.
-  function encloses(strokes, box) {
-    const N = 64, span = Math.max(box.width, box.height) || 1, scale = N / span;
-    const gw = Math.max(2, Math.round(box.width * scale)), gh = Math.max(2, Math.round(box.height * scale));
-    const grid = new Uint8Array(gw * gh);
-    const put = (x, y) => {
-      const gx = Math.round((x - box.left) * scale), gy = Math.round((y - box.top) * scale);
-      if (gx >= 0 && gy >= 0 && gx < gw && gy < gh) grid[gy * gw + gx] = 1;
-    };
-    for (const stroke of strokes) {
-      const pts = stroke.points;
-      for (let i = 0; i < pts.length; i++) {
-        const [x, y] = pts[i], [px, py] = pts[Math.max(0, i - 1)];
-        const steps = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) * scale));
-        for (let k = 0; k <= steps; k++) put(px + (x - px) * k / steps, py + (y - py) * k / steps);
-      }
-    }
-    // Thicken the wall by one cell so diagonal segments do not leave a gap the fill can leak through.
-    const wall = grid.slice();
-    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-      if (!grid[y * gw + x]) continue;
-      if (x > 0) wall[y * gw + x - 1] = 1;
-      if (x < gw - 1) wall[y * gw + x + 1] = 1;
-      if (y > 0) wall[(y - 1) * gw + x] = 1;
-      if (y < gh - 1) wall[(y + 1) * gw + x] = 1;
-    }
-    const seen = new Uint8Array(gw * gh), stack = [];
-    const push = i => { if (!wall[i] && !seen[i]) { seen[i] = 1; stack.push(i); } };
-    for (let x = 0; x < gw; x++) { push(x); push((gh - 1) * gw + x); }
-    for (let y = 0; y < gh; y++) { push(y * gw); push(y * gw + gw - 1); }
-    while (stack.length) {
-      const i = stack.pop(), x = i % gw, y = (i - x) / gw;
-      if (x > 0) push(i - 1);
-      if (x < gw - 1) push(i + 1);
-      if (y > 0) push(i - gw);
-      if (y < gh - 1) push(i + gw);
-    }
-    let inside = 0;
-    for (let i = 0; i < wall.length; i++) if (!wall[i] && !seen[i]) inside++;
-    return inside >= Math.max(20, Math.round(gw * gh * .02));
-  }
-  function measure(strokes) {
-    const box = bounds(strokes);
-    if (!(box.width > 0 && box.height > 0)) return { box, valid: false };
-    const upper = new Array(32).fill(Infinity);
-    const lower = new Array(32).fill(-Infinity);
-    let pathLength = 0;
-    const column = x => Math.min(31, Math.max(0, Math.floor((x - box.left) * 32 / box.width)));
-    for (const stroke of strokes) {
-      for (let i = 0; i < stroke.points.length; i++) {
-        const [x, y] = stroke.points[i];
-        const [px, py] = stroke.points[Math.max(0, i - 1)];
-        const samples = Math.max(1, Math.abs(column(x) - column(px)) * 2);
-        pathLength += Math.hypot(x - px, y - py);
-        for (let k = 0; k <= samples; k++) {
-          const bin = column(px + (x - px) * k / samples);
-          const row = py + (y - py) * k / samples;
-          upper[bin] = Math.min(upper[bin], row - stroke.width / 2);
-          lower[bin] = Math.max(lower[bin], row + stroke.width / 2);
-        }
-      }
-    }
-    const spans = upper.map((value, i) => Number.isFinite(value) ? lower[i] - value : 0);
-    const area = spans.reduce((sum, v) => sum + v, 0);
-    const fill = area / (32 * box.height);
-    const centerY = (box.top + box.bottom) / 2;
-    let imbalance = 0;
-    for (let i = 0; i < spans.length; i++) {
-      if (spans[i]) imbalance += spans[i] * Math.abs((lower[i] + upper[i]) / 2 - centerY);
-    }
-    const symmetry = Math.max(0, 1 - 2 * imbalance / (area * box.height || 1));
-    const fineness = Math.min(1, box.width / box.height / 3.6);
-    const mid = Math.max(...spans) || 1;
-    const taper = Math.max(0, 1 - spans.slice(-5).reduce((a, b) => a + b, 0) / (5 * mid));
-    const closed = encloses(strokes, box);
-    const valid = pathLength >= 42 && box.width >= 20 && box.height >= 14 && fill > 0.075 && closed;
-    return {
-      box, valid,
-      speed: Math.round((8 + 13 * fineness + 7 * taper) * 10) / 10,
-      efficiency: Math.min(99, Math.round(36 + 30 * fineness + 19 * taper + 13 * (1 - fill))),
-      stability: Math.min(99, Math.round(25 + 48 * symmetry + 22 * Math.min(1, fill * 1.8)))
-    };
   }
 
   function geometry(ship) {
@@ -392,6 +293,7 @@
     const resumeDraft = query('.hg-recover');
     const artCache = () => 'orbit-ink.artwork.v1.' + (window.Fleet?.id() || 'local');
     let capability = null, job = null, original = null, appearance = null, referenceSource = null;
+    let handChoiceMade = false;
     let polling = 0, starting = false, closed = false, storedArt = null, artError = '';
     let autoTimer = 0, autoPending = false;
     let mode = 'draw', modelViewer = null, lastMeshDraft = null, lastAppearance = null;
@@ -533,6 +435,7 @@
       job = next;
       referenceSource = sameDesign(source, draft) ? draft : null;
       artError = '';
+      if (job.status === 'ready' && !handChoiceMade && job.artUrl) appearance = {artId: job.artId, artUrl: job.artUrl};
       rememberJob();
       if (job.status === 'ready') scheduleEquip();
 
@@ -573,11 +476,17 @@
     };
     artChoice.onclick = () => {
       if (hasVersion() && job?.status === 'ready') {
+        handChoiceMade = false;
         appearance = {artId:job.artId, artUrl:job.artUrl};
         render();
       }
     };
-    handChoice.onclick = () => {appearance = null; render();};
+    handChoice.onclick = () => {
+      appearance = null;
+      handChoiceMade = true;
+      clearTimeout(equipTimer);
+      render();
+    };
     // Explicit guards rather than the button's own state: the auto flow runs before the AI
     // panel has been refreshed, so `gen.hidden` can still reflect the empty board.
     // Cloudflare mode refines in one request: render the board to a PNG, post it with a prompt,
@@ -652,6 +561,9 @@
     }
     async function submitArt() {
       if (starting || closed || !isCustom(draft) || !geometry(draft).valid) return false;
+      handChoiceMade = false;
+      appearance = null;
+      clearTimeout(equipTimer);
       const copy = {type:'drawing', name:name.value.trim() || '我的飞行器', strokes:JSON.parse(JSON.stringify(draft.strokes))};
       if (capability?.provider === 'flux') return refineFlux(copy);
       const retry = hasVersion() && job?.status === 'failed';
@@ -683,13 +595,14 @@
     let equipTimer = 0;
     function scheduleEquip() {
       clearTimeout(equipTimer);
-      if (job?.status !== 'ready' || !hasVersion()) return;
-      const look = { artId: job.artId, artUrl: job.artUrl };
+      if (job?.status !== 'ready' || !hasVersion() || handChoiceMade) return;
+      const look = appearance || { artId: job.artId, artUrl: job.artUrl };
       if (closed) return equipNow(look);
       equipTimer = setTimeout(() => equipNow(look), 1500);
     }
     async function equipNow(look) {
-      if (save.disabled) return;
+      clearTimeout(equipTimer);
+      if (save.disabled || handChoiceMade) return;
       const result = { ...draft, name: name.value.trim() || '我的飞行器', ...(look && hasVersion() ? look : null) };
       if (!closed) output.textContent = '精绘完成，正在装配…';
       save.disabled = true;
@@ -933,7 +846,12 @@
         canvas.focus(); return;
       }
       if (!name.value.trim()) { output.textContent = '请先为这架飞行器命名。'; name.focus(); return; }
-      if (capability?.enabled && !(hasVersion() && appearance)) { output.textContent = '先完成精绘，再装配。'; return; }
+      // A drawing can always be stored. Equipping still wants a finished refinement when the
+      // service works, but the hand-drawn choice and a failed refinement both stay available.
+      const storeOnly = e.submitter?.value === 'store';
+      const refinedReady = hasVersion() && job?.status === 'ready';
+      if (!storeOnly && capability?.enabled && !refinedReady && !artError) { output.textContent = '先完成精绘，再装配。'; return; }
+      clearTimeout(equipTimer);
       const result = { ...draft, name: name.value.trim(), ...(hasVersion() ? appearance : null) };
       if (save.disabled) return;
       const launch = creating && e.submitter?.value === 'launch';

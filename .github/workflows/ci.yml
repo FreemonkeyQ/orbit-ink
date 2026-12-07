@@ -18,5 +18,4 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       # No dependencies to install; the checks use Node built-ins only.
-      - run: npm run check
-      - run: npm test
+      - run: npm run verify
