@@ -29,7 +29,9 @@
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["World"] }
+    { "tag": "v1", "new_sqlite_classes": ["World"] },
+    // A tag-only migration restarts the running World so it picks up new code.
+    { "tag": "v2" }
   ],
 
   "vars": {

@@ -67,10 +67,18 @@ try {
   assert.equal(world.pilots[0].id, created.vesselId);
   assert.equal(world.pilots[0].ownerId, a.id);
   assert.equal(world.pilots[0].phase, 'paused');
+
+  // Only the owner may retire a hull, and a retired ship leaves the fleet for good.
+  const retire = { type: 'deleteShip', vesselId: created.vesselId };
+  await api('action', retire, b.token, 403);
+  const { world: afterDelete } = await api('action', retire, a.token);
+  assert.equal(afterDelete.pilots.length, 0);
+  const fetched = await api('world');
+  assert.equal(fetched.world.pilots.length, 0);
 } finally {
   proc.kill('SIGTERM');
   await stopped;
 }
 
 assert.equal(JSON.parse(await readFile(join(dir, 'fleet.json'), 'utf8')).version, 5);
-console.log('OK: two accounts, one ship, 10 pulses once. Test data:', dir);
+console.log('OK: two accounts, one ship, 10 pulses once, owner-only retire. Test data:', dir);

@@ -371,13 +371,11 @@
     const at=p.positionKm,hasPoint=at&&[at.x,at.y,at.z].every(Number.isFinite);
     const onRoute=model.points&&Number.isInteger(p.index)&&p.index>=0&&p.index<model.points.length;
     if(!onRoute)return hasPoint?pt([at.x,at.y,at.z]):null;
-    const routePoint=where(p);
-    if(!hasPoint)return routePoint;
-    const coords=[at.x,at.y,at.z];
-    // Flight telemetry rounds ICRF coordinates to a double. The route retains
-    // low bits for kilometre-scale separations on the same extragalactic leg.
-    const agrees=routePoint.hi.every((v,i)=>Math.abs(v-coords[i])<=Math.max(1e-8,4*Number.EPSILON*Math.abs(v)));
-    return agrees?routePoint:pt(coords);
+    // Rebuild the position from this chart's own waypoints. Absolute telemetry is
+    // integrated against whichever ephemeris epoch the host loaded, so a shared
+    // airspace and the browser can differ by millions of kilometres; the route
+    // offsets (leg travel and remaining distance) are the same in both frames.
+    return where(p);
   }
   const displayLimit=value=>Number.isFinite(value)?clamp(Math.floor(value),0,8):3;
   const byRank=(a,b)=>(a.rank||Infinity)-(b.rank||Infinity)||String(a.id).localeCompare(String(b.id));

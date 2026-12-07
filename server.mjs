@@ -139,13 +139,17 @@ try {
     if(needsTelemetry)markChanged();
     record(item);
   }
-  for(const vessel of pilots.values()){
-    if(pilots.get(vessel.ownerId)?.ownerId!==vessel.ownerId)throw new Error('舰队缺少飞行员身份');
-  }
+  // Accounts are separate from ships, so a vessel only needs its owner account to survive
+  // a restart. Legacy saves carried the credential on an identity vessel; record() above
+  // has already promoted those digests into owners.
   for(const o of stored.owners||[]) recordOwner(o.id,o.digest);
+  for(const vessel of pilots.values()){
+    if(!owners.has(vessel.ownerId))throw new Error('舰队缺少飞行员身份');
+  }
   for(const [id,entry] of Object.entries(stored.profiles||{})){
-    // A malformed profile must not take the whole fleet down; the pilot can set it again.
-    try { if(pilots.has(id))profiles.set(id,canonProfile(entry)); } catch {}
+    // Profiles belong to the account, not to a ship. A malformed profile must not take
+    // the whole fleet down; the pilot can set it again.
+    try { if(owners.has(id))profiles.set(id,canonProfile(entry)); } catch {}
   }
 } catch (err) { if (err.code !== 'ENOENT') throw err; }
 
@@ -433,6 +437,13 @@ async function action(req,res) {
     case 'return':
       if (['playing','paused'].includes(p.phase) && p.state.distance>0) archive(p);
       p.state=freshState(p.id,p.ship,p.state.pulseBonusKmS); p.phase='ready'; p.startedAt=0; break;
+    case 'deleteShip':
+      // Owners can retire their own hulls. Creation replays stop pointing at it, so a
+      // retried build after a delete still starts a fresh ship instead of resurrecting.
+      pilots.delete(p.id);
+      for(const [key,created] of creations) if(created===p)creations.delete(key);
+      broadcastShips.delete(p.id);
+      break;
     default: throw error(400,'未知飞行操作。');
   }
   markChanged();

@@ -106,7 +106,8 @@ export class World {
       }
       for (const o of stored.owners || []) this.recordOwner(o.id, o.digest);
       for (const [id, entry] of Object.entries(stored.profiles || {})) {
-        try { if (this.pilots.has(id)) this.profiles.set(id, canonProfile(entry)); } catch {}
+        // Profiles belong to the account, not to a ship.
+        try { if (this.owners.has(id)) this.profiles.set(id, canonProfile(entry)); } catch {}
       }
     }
     this.loaded = true;
@@ -400,6 +401,13 @@ export class World {
         if (['playing', 'paused'].includes(p.phase) && p.state.distance > 0) this.archive(p);
         p.state = this.freshState(p.id, p.ship, p.state.pulseBonusKmS);
         p.phase = 'ready'; p.startedAt = 0;
+        break;
+      case 'deleteShip':
+        // Owners can retire their own hulls. Creation replays stop pointing at it, so a
+        // retried build after a delete still starts a fresh ship instead of resurrecting.
+        this.pilots.delete(p.id);
+        for (const [key, created] of this.creations) if (created === p) this.creations.delete(key);
+        this.broadcastShips.delete(p.id);
         break;
       default: throw error(400, '未知飞行操作。');
     }

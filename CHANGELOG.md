@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.2] - 2026-12-07
+
+### Added
+
+- **A ship can be retired.** Its owner can delete it from the shared airspace
+  (`deleteShip`), which also stops creation replays from resurrecting it.
+
+### Fixed
+
+- **A focused fleet now appears on the chart.** Ships were drawn from the absolute
+  `positionKm` telemetry, which the host integrates against the ephemeris epoch it loaded, while
+  the route came from the browser's own; on the hosted Worker the two frames differ by millions of
+  kilometres, so clicking a fleet in the leaderboard framed the leg but left the ship tens of
+  thousands of pixels off-screen. Positions are rebuilt from the route offsets in the chart's own
+  frame, which are identical across processes.
+- **Restarting a server with a saved fleet no longer fails.** The load check still required an
+  identity ship per owner after accounts and ships were split apart, so the Node server threw
+  "舰队缺少飞行员身份" on boot and both backends dropped every pilot profile, re-opening onboarding.
+
 ## [1.7.1] - 2026-12-07
 
 ### Fixed
