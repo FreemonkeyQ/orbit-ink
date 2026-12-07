@@ -2,7 +2,7 @@
   "name": "orbit-ink",
   "version": "1.0.0",
   "private": true,
-  "description": "星际手稿 · Orbit Ink — 画一艘飞船，从太阳飞往室女座星系团的共享太空飞行游戏",
+  "description": "Orbit Ink / Star Manuscript — draw a spaceship and fly it from the Sun to the Virgo Cluster in a shared airspace. Zero dependencies.",
   "license": "MIT",
   "engines": {
     "node": ">=20"
@@ -12,5 +12,25 @@
     "check": "node scripts/check-rules-sync.mjs",
     "test": "node scripts/integration.mjs",
     "verify": "npm run check && npm test"
-  }
+  },
+  "author": "FreemonkeyQ",
+  "homepage": "https://freemonkeyq.github.io/orbit-ink/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FreemonkeyQ/orbit-ink.git"
+  },
+  "bugs": {
+    "url": "https://github.com/FreemonkeyQ/orbit-ink/issues"
+  },
+  "keywords": [
+    "game",
+    "space",
+    "canvas",
+    "webgl",
+    "multiplayer",
+    "drawing",
+    "procedural",
+    "i18n",
+    "zero-dependency"
+  ]
 }

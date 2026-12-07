@@ -2,8 +2,11 @@
   'use strict';
   const protocol = location.protocol;
   const networkPage = protocol === 'http:' || protocol === 'https:';
+  // The shared airspace is opt-in: only a page served by the Node service carries this marker.
+  // A statically hosted copy has none, so it never probes for a service and stays local.
+  const networkAllowed = !!document.querySelector('meta[name="orbit-ink-network"][content="on"]');
   const previewPage = /\/api\/(?:openmotion\/)?games\/[^/]+\/play(?:\/|$)/i.test(location.pathname);
-  const autoConnect = networkPage && !previewPage;
+  const autoConnect = networkPage && networkAllowed && !previewPage;
   const roomURL = networkPage ? new URL('/', location.href) : new URL('http://localhost:4173/');
   roomURL.port = '4173';
   // A dev server on port 4173 can only be reached from the machine or the LAN it runs on.

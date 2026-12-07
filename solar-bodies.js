@@ -51,11 +51,11 @@
     };
     source.src=new URL('assets/'+body.map+'-map.jpg',scriptSource).href;
   }
-  function sampleMap(key,body,nx,ny,nz){
+  function sampleMap(key,body,nx,ny,nz,phase=0){
     const {pixels}=body,tilt=body.tilt||0,ct=Math.cos(tilt),st=Math.sin(tilt);
     const east=nx*ct+ny*st,north=nx*st-ny*ct;
     const sn=Math.sin(body.lat),cn=Math.cos(body.lat);
-    const lon=Math.atan2(east,nz*cn-north*sn)+body.lon;
+    const lon=Math.atan2(east,nz*cn-north*sn)+body.lon+phase;
     const lat=Math.asin(clamp(north*cn+nz*sn,-1,1));
     const u=((lon/tau+.5+1)%1)*pixels.width,v=clamp((.5-lat/Math.PI)*pixels.height,0,pixels.height-1);
     const x0=Math.floor(u),x1=(x0+1)%pixels.width,y0=Math.floor(v),y1=Math.min(y0+1,pixels.height-1);
@@ -117,10 +117,12 @@
       g.restore();
     }g.restore();
   }
-  function photosphere(x,y,z){
+  function photosphere(x,y,z,time=0){
     const xx=x+.26*z,yy=y-.20*z;
-    const current=noise(xx*5+3,yy*5-.9),swirl=noise(xx*12+current*2,yy*12+current*2);
-    const cells=noise(xx*86+swirl*6,yy*86+current*6),grain=noise(xx*231,yy*231);
+    const current=noise(xx*5+3+time*.035,yy*5-.9-time*.022);
+    const swirl=noise(xx*12+current*2+time*.06,yy*12+current*2-time*.045);
+    const cells=noise(xx*86+swirl*6+time*.9,yy*86+current*6+time*.7);
+    const grain=noise(xx*231+time*2.1,yy*231-time*1.7);
     const f=(swirl-.5)*.20+(cells-.5)*.15+(grain-.5)*.055;
     const nearLimb=(1-z)**1.15;
     let spot=0;
@@ -145,6 +147,37 @@
     g.putImageData(pixels,0,0);
     if(key==='mercury'||(key==='moon'&&!body.pixels))craters(g,n,body.seed);
     levels.set(n,c);return c;
+  }
+  // Rotation in radians per second. Gas giants turn faster than rocky worlds. The animated
+  // plate is capped and re-rendered at a fixed rate: rotation is slow enough that between
+  // re-renders the surface moves well under a pixel, so the blit stays smooth at any size.
+  const spin={mercury:.020,venus:.015,earth:.055,moon:.012,mars:.050,jupiter:.110,saturn:.100,uranus:.070,neptune:.065,pluto:.030};
+  const live=new Map();
+  const fx={on:true,speed:1,cap:168,hz:30,coronaSpin:true};
+  function surfaceAt(key,n,phase,time){
+    const size=Math.min(n,fx.cap),body=config[key];
+    const stamp=fx.hz>0?Math.floor(time*fx.hz):0;
+    const slot=live.get(key);
+    if(slot&&slot.size===size&&slot.stamp===stamp)return slot.canvas;
+    const c=slot&&slot.size===size?slot.canvas:canvas(size);
+    const g=c.getContext('2d'),pixels=g.createImageData(size,size),data=pixels.data;
+    const cs=Math.cos(phase),sn=Math.sin(phase);
+    for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+      const x=(i+.5)*2/size-1,y=(j+.5)*2/size-1,d=x*x+y*y;
+      if(d>=1)continue;
+      const z=Math.sqrt(1-d),offset=(j*size+i)*4;
+      let rgb;
+      if(key==='sun')rgb=photosphere(x,y,z,time);
+      else if(body.pixels)rgb=sampleMap(key,body,x,y,z,phase);
+      else rgb=generated(key,body,x*cs+z*sn,y,-x*sn+z*cs);
+      data[offset]=rgb[0];data[offset+1]=rgb[1];data[offset+2]=rgb[2];data[offset+3]=255*clamp((1-Math.sqrt(d))*size*.5+.46);
+    }
+    g.putImageData(pixels,0,0);
+    if(key==='mercury'||(key==='moon'&&!body.pixels)){
+      g.save();g.translate(size/2,size/2);g.rotate(-phase);g.translate(-size/2,-size/2);craters(g,size,body.seed);g.restore();
+    }
+    live.set(key,{canvas:c,size,stamp});
+    return c;
   }
   function shadow(n){
     if(masks.has(n))return masks.get(n);
@@ -233,16 +266,22 @@
     if(key!=='sun'&&!Object.hasOwn(config,key))return;
     const n=tier(ctx,r),angle=Number.isFinite(sunAngle)?sunAngle:0,t=Number.isFinite(timeSeconds)?timeSeconds:0;
     ctx.save();ctx.translate(x,y);
+    const anim=fx.on&&t>0;
+    const phase=anim?t*fx.speed*(spin[key]||0):0,clock=anim?t*fx.speed:0;
     if(key==='sun'){
       ctx.save();ctx.globalAlpha*=.965+.035*Math.sin(t*.48);
-      ctx.drawImage(corona(n),-2.9*r,-2.9*r,5.8*r,5.8*r);ctx.restore();
-      ctx.drawImage(surface(key,n),-r,-r,2*r,2*r);
+      if(anim&&fx.coronaSpin){
+        ctx.rotate(clock*.021);ctx.drawImage(corona(n),-2.9*r,-2.9*r,5.8*r,5.8*r);
+        ctx.rotate(-clock*.052);ctx.globalAlpha*=.42;ctx.drawImage(corona(n),-2.9*r,-2.9*r,5.8*r,5.8*r);
+      }else ctx.drawImage(corona(n),-2.9*r,-2.9*r,5.8*r,5.8*r);
+      ctx.restore();
+      ctx.drawImage(anim?surfaceAt(key,n,0,clock):surface(key,n),-r,-r,2*r,2*r);
     }else{
       const air=config[key].air;
       if(air){
         ctx.save();ctx.rotate(angle);ctx.drawImage(atmosphere(air),-r*1.08,-r*1.08,r*2.16,r*2.16);ctx.restore();
       }
-      ctx.drawImage(surface(key,n),-r,-r,2*r,2*r);
+      ctx.drawImage(anim?surfaceAt(key,n,phase,clock):surface(key,n),-r,-r,2*r,2*r);
       const maskRadius=r*(1+.83/n);
       ctx.save();ctx.rotate(angle);ctx.drawImage(shadow(n),-maskRadius,-maskRadius,2*maskRadius,2*maskRadius);
       if(air){
@@ -258,5 +297,5 @@
     ctx.save();ctx.globalAlpha*=.965+.035*Math.sin(t*.48);
     ctx.drawImage(corona(tier(ctx,r)),x-2.9*r,y-2.9*r,5.8*r,5.8*r);ctx.restore();
   }
-  window.SolarBodies={draw,drawCorona};
+  window.SolarBodies={draw,drawCorona,fx,config};
 })();

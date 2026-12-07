@@ -646,6 +646,9 @@ $('design').onclick=openGarage;
 $('garage-edit').onclick=()=>editShip(false);
 $('garage-new').onclick=()=>editShip(true);
 $('help').onclick=help;$('all-route').onclick=()=>atlas();
+function syncLangLabel(){$('lang-label').textContent=window.I18n.lang==='en'?'中文':'English';}
+$('change-lang').onclick=()=>{window.I18n.setLang(window.I18n.lang==='en'?'zh':'en');syncLangLabel();hud();};
+window.addEventListener('orbit-lang',syncLangLabel);syncLangLabel();
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{if(b.dataset.view==='atlas')atlas();if(b.dataset.view==='log')logbook();if(b.dataset.view==='deck'&&modal.open)modal.close();});
 function finish(){
  const win=state.result==='win';record(state.result);blip(win?520:190,.3,win?380:-90);

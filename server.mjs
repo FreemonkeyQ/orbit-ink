@@ -16,7 +16,7 @@ const port = Number(process.env.PORT || 4173);
 const publicOrigin = process.env.ORBIT_PUBLIC_ORIGIN ? new URL(process.env.ORBIT_PUBLIC_ORIGIN).origin : '';
 const timeoutMs = 20000;
 const bodyLimit = 196608;
-const files = new Set(('index.html client.js rules.js logic.js cosmos.js solar-map.js solar-bodies.js solar-geometry.js universe3d.js ship3d.js hangar.js icons.js avatars.js style.css hangar.css ' +
+const files = new Set(('index.html client.js rules.js logic.js cosmos.js solar-map.js solar-bodies.js solar-geometry.js universe3d.js ship3d.js hangar.js icons.js avatars.js i18n.js style.css hangar.css ' +
   'practice-fleet.js instruments.css fleet.js fleet.css network.js multiplayer.js multiplayer.css').split(' '));
 const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.jpg':'image/jpeg',
@@ -470,6 +470,15 @@ async function staticFile(req,res,pathname) {
   let stat;
   try { stat=await fs.lstat(file); } catch { throw error(404,'文件不存在。'); }
   if (!stat.isFile() || await fs.realpath(file)!==file) throw error(404,'文件不存在。');
+  if (name==='index.html') {
+    // The shared airspace is opt-in. Only a page served by this service may reach it, so the
+    // marker is injected here. A statically hosted copy has no marker and stays in its own
+    // local practice hangar without ever probing for a service.
+    const html=(await fs.readFile(file,'utf8')).replace('<head>','<head><meta name="orbit-ink-network" content="on">');
+    const bytes=Buffer.from(html,'utf8');
+    res.writeHead(200,{'Content-Type':mime['.html'],'Content-Length':bytes.length,'Cache-Control':'no-cache'});
+    return req.method==='HEAD'?res.end():res.end(bytes);
+  }
   res.writeHead(200,{'Content-Type':mime[path.extname(file)],'Content-Length':stat.size,'Cache-Control':'no-cache'});
   if (req.method==='HEAD') return res.end();
   const source=createReadStream(file);

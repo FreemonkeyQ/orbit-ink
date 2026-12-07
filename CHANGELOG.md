@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.1.0] - 2026-12-07
+
+### Added
+
+- **Bilingual interface.** Chinese and English, resolved from `?lang=`, the saved choice, then
+  `navigator.language`, with a switch in the flight menu. Source strings are Chinese and double as
+  lookup keys, so a missing translation falls back to Chinese instead of showing a raw key.
+- **Living bodies.** Planets rotate and the Sun's photosphere flows, with a two-layer
+  counter-rotating corona. Active in every 2.5D view; still when the system asks for reduced
+  motion. Animated plates are capped at 168 px and re-rendered at a fixed rate, which keeps the
+  main chart at native resolution and the frame rate high.
+- English README, contributing guide, code of conduct, changelog, issue and pull request
+  templates, and a CI workflow that runs `npm run verify`.
+
+### Changed
+
+- **The shared airspace is now opt-in.** `server.mjs` injects a marker into the `index.html` it
+  serves, and the client only looks for a service when that marker is present. A statically hosted
+  copy never probes for a service and stays in its own local practice hangar. Deployments that
+  serve the static page separately from `/api/fleet/` must proxy the Node service's `index.html`
+  as well.
+- In the leg and close-up views, planets are drawn by the solar-chart renderer, so they get true
+  sphere mapping and the shared rotation instead of a flat cached plate.
+
+## [1.0.0] - 2026-12-07
+
+First open-source release.
+
+### Added
+
+- **Pilot profile and onboarding.** A first visit requires a username and an avatar — 100
+  deterministic SVG avatars, both fields randomisable — and then a first ship, before the game
+  opens. Returning pilots get one skippable profile prompt. Profiles live on the server in shared
+  mode and in `localStorage` in practice mode; the save format is unchanged.
+- **Flight background.** While a ship flies, the star field streams opposite its heading and stars
+  stretch into short streaks. Still when standing by or paused, and under reduced motion.
+- **Automatic refinement and equipping.** A new ship submits one AI refinement once its sketch is
+  valid and the pen rests, then equips and launches. Falls back to the hand-drawn original when
+  the refinement service is off or unreachable.
+- Verification scripts extracted from the engineering handbook into `scripts/`, wired to
+  `npm run check`, `npm test` and `npm run verify`.
+
+### Changed
+
+- AI refinement is **off by default** (`ORBIT_ART_PROVIDER=off`), so a deployment never spends a
+  model quota by accident. `codex` and `openai` remain available.
+- `rules.js` is now generated from `logic.js` and checked byte-for-byte by `npm run check`.
+
+[Unreleased]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/FreemonkeyQ/orbit-ink/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/FreemonkeyQ/orbit-ink/releases/tag/v1.0.0

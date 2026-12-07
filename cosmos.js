@@ -218,8 +218,13 @@
     }
     plates.set(index,canvas);return canvas;
   }
-  function body(c,index,x,y,r) {
-    if(index===sunArt){window.SolarBodies.draw(c,'sun',x,y,r,0,0);return;}
+  // Planet art ids the solar chart renderer also knows. Delegating gives these bodies a true
+  // sphere-mapped surface plus the shared rotation animation in the leg and near views.
+  const PLANET_KEYS={0:'earth',1:'moon',3:'mars',4:'venus',5:'mercury',9:'jupiter',10:'saturn',11:'uranus',12:'neptune',13:'pluto'};
+  function body(c,index,x,y,r,t=0) {
+    if(index===sunArt){window.SolarBodies.draw(c,'sun',x,y,r,0,t);return;}
+    const key=PLANET_KEYS[index];
+    if(key&&t>0&&window.SolarBodies){window.SolarBodies.draw(c,key,x,y,r,0,t);return;}
     // The image plate has transparent margins so ring systems and edge light fit inside.
     if(index===0){
       const g=c.createRadialGradient(x,y,r*.96,x,y,r*1.13);
@@ -848,11 +853,11 @@
     if(ruler)line(c,{x:right,y:y-3},{x:right,y:y+1},'#b2c8d2');
     label(c,ruler?'航迹刻度 · 每大格':s.threeD?'焦平面尺度 · 天体与飞船图示放大':'投影比例尺 · 图标放大',x,y+12,'#9eafba','10px system-ui');
   }
-  function filmLandmarks(c,s){
+  function filmLandmarks(c,s,t){
     if(s.mode==='near')return;
     if(s.mode==='map'){
       const layer=stageBodies(s);
-      for(const o of layer.objects){const q=project(s,o.p);body(c,o.id,q.x,q.y,o.r*q.f);}
+      for(const o of layer.objects){const q=project(s,o.p);body(c,o.id,q.x,q.y,o.r*q.f,t);}
       labelBodies(c,s,layer.labels);return;
     }
     const zoom=clamp(s.legScale/s.scale,.05,7),w=s.w,h=s.h,p=s.progress;
@@ -871,7 +876,7 @@
       }
       if(!onScreen(s,{x,y,front:true},r*1.13))continue;
       if(region)glow(c,x,y,r*1.15,route[i].color,.14);
-      body(c,art,x,y,r);
+      body(c,art,x,y,r,t);
       // The horizon already identifies Earth's launch orbit in the HUD. A small
       // callout names the far target without drawing over the ship or the controls.
       const lower=y+r*(region?.64:1);
@@ -982,7 +987,7 @@
       updateDrift(s,t,dir[0]/n,dir[1]/n,pilot.phase==='playing'&&!s.reduced);
     }else updateDrift(s,t,1,0,false);
     field(c,s.w,s.h,t,s.skyPanX,s.skyPanY,s.drift);
-    routeLines(c,s);filmLandmarks(c,s);
+    routeLines(c,s);filmLandmarks(c,s,t);
     if(s.mode==='near')localRuler(c,s);
     recordWake(s);trackMarks(c,s);
     const lead=primaryContact(s);
