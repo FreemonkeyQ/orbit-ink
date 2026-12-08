@@ -3,7 +3,7 @@
 (() => {
   'use strict';
   const TAU=Math.PI*2, geometries=new Map(),images={},failed=new Set();
-  const textures=['earth-map.jpg','moon-map.jpg',null,'mars-map.jpg',null,null,null,null,null,'jupiter-map.jpg','saturn-map.jpg'];
+  const textures=['earth-clouds-baked.jpg','moon-map.jpg',null,'mars-hd-map.jpg','venus-map.jpg','mercury-map.jpg',null,null,null,'jupiter-hd-map.jpg','saturn-hd-map.jpg','uranus-map.jpg','neptune-map.jpg','pluto-map.jpg'];
   for(const [i,file] of textures.entries()){
     if(file){const im=new Image();im.onload=()=>images[i]=im;im.src='assets/'+file;}
   }
@@ -22,7 +22,7 @@
     for(const p of [a,b,c])vertex(g,p,color,n);
   }
   function globe(){
-    const g=empty(),lon=80,lat=48;
+    const g=empty(),lon=128,lat=64;
     function uv(i,j){const u=i/lon,v=j/lat,phi=u*TAU,theta=(v-.5)*Math.PI;
       const p=[Math.cos(theta)*Math.cos(phi),Math.sin(theta),Math.cos(theta)*Math.sin(phi)];
       vertex(g,p,[1,1,1],p,[u,v]);}

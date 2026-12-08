@@ -5,7 +5,8 @@
   const config = {
     mercury: {color:[148,139,127], seed:9},
     venus:   {color:[238,207,149], seed:19, air:'#f4c68c'},
-    earth:   {color:[70,140,185], seed:31, map:'earth', lon:.30, lat:.18, tilt:-.15, air:'#67b9ff'},
+    earth:   {color:[70,140,185], seed:31, map:'earth', lon:.30, lat:.18, tilt:-.15, air:'#67b9ff',
+      layers:{clouds:'earth-clouds',night:'earth-night',specular:'earth-specular'}},
     moon:    {color:[175,172,164], seed:43, map:'moon', lon:.02, lat:.03, tilt:.09},
     mars:    {color:[197,118,79], seed:67, map:'mars', lon:-.60, lat:.10, tilt:-.15, air:'#efac79',
       moonTilt:-.14, moonOpen:.48, moons:[
@@ -43,7 +44,7 @@
         {name:'普罗透斯', key:'proteus', orbit:2.55, size:.040, color:'#aeb7b3', period:38, phase:2.2},
         {name:'涅瑞伊得', key:'nereid', orbit:3.00, size:.030, color:'#9fa9a6', period:62, phase:4.1}
       ]},
-    pluto:   {color:[178,147,128], seed:131,
+    pluto:   {color:[178,147,128], seed:131, map:'pluto', air:'#91b2cf',
       moonTilt:-.18, moonOpen:.44, moons:[
         {name:'卡戎', key:'charon', orbit:2.15, size:.155, color:'#c2b8ab', period:42, phase:1.1}
       ]},
@@ -54,16 +55,16 @@
     europa:{color:[222,214,196],seed:171,style:'cracks'},
     ganymede:{color:[176,160,140],seed:181,crater:true},
     callisto:{color:[122,110,98],seed:191,crater:true},
-    enceladus:{color:[232,238,236],seed:201,style:'ice'},
+    enceladus:{color:[232,238,236],seed:201,style:'ice',air:'#e9f7ff'},
     rhea:{color:[200,190,176],seed:211,crater:true},
-    titan:{color:[214,160,88],seed:221,style:'haze'},
+    titan:{color:[214,160,88],seed:221,style:'haze',air:'#d8a35c'},
     iapetus:{color:[150,142,132],seed:231,crater:true},
     miranda:{color:[196,200,200],seed:241,style:'ice'},
     ariel:{color:[198,206,206],seed:251,crater:true},
     umbriel:{color:[146,156,158],seed:261,crater:true},
     titania:{color:[200,208,206],seed:271,crater:true},
     oberon:{color:[178,186,186],seed:281,crater:true},
-    triton:{color:[214,222,218],seed:291,style:'ice'},
+    triton:{color:[214,222,218],seed:291,style:'ice',air:'#c6dde8'},
     proteus:{color:[160,168,166],seed:301,crater:true},
     nereid:{color:[150,158,156],seed:311,crater:true},
     charon:{color:[176,168,158],seed:321,crater:true}
@@ -71,7 +72,7 @@
   const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
   const mix=(a,b,t)=>a+(b-a)*t;
   const smooth=t=>t*t*(3-2*t);
-  const plates=new Map(), masks=new Map(), rings=new Map(), coronas=new Map(), atmospheres=new Map();
+  const plates=new Map(), rings=new Map(), coronas=new Map(), atmospheres=new Map();
   function canvas(w,h=w){
     const c=document.createElement('canvas');c.width=w;c.height=h;return c;
   }
@@ -89,50 +90,170 @@
     const t=ctx.getTransform(),px=r*2*Math.max(1,Math.min(2.5,Math.hypot(t.a,t.b),Math.hypot(t.c,t.d)));
     return px<=42?48:px<=85?96:px<=152?168:px<=255?272:px<=416?900:px<=700?1280:2048;
   }
-  const scriptSource=document.currentScript?.src||document.baseURI;
-  const materials={mercury:'mercury',venus:'venus',mars:'mars-hd',jupiter:'jupiter-hd',saturn:'saturn-hd',uranus:'uranus',neptune:'neptune'};
+  const scriptSource=document.currentScript?.src||document.baseURI||'http://localhost/';
+  const materials={mercury:'mercury',venus:'venus',mars:'mars-hd',jupiter:'jupiter-hd',saturn:'saturn-hd',uranus:'uranus',neptune:'neptune',pluto:'pluto'};
   for(const [key,map] of Object.entries(materials))Object.assign(config[key],{map,mapCredit:'Solar System Scope · CC BY 4.0 · NASA 衍生、增强与部分补绘'});
-  config.earth.mapCredit='Solar System Scope · CC BY 4.0 · NASA 衍生拼接';
-  config.moon.mapCredit='NASA SVS / LROC 全球拼接图';
+  config.earth.mapCredit='Solar System Scope · CC BY 4.0 · NASA Blue Marble 衍生拼接；云层、夜灯与海洋高光为独立图层';
+  config.moon.mapCredit='NASA SVS / LROC · 4K Hapke 归一化全球彩色拼接图';
+  config.pluto.mapCredit='NASA/JHUAPL/SwRI · New Horizons 全球图，Solar System Scope 2K 重组版本';
   const mapCache=new Map();
-  function trimMaps(limit,key){while(mapCache.size>limit){const old=[...mapCache.keys()].find(k=>!['earth','moon',key].includes(k))||mapCache.keys().next().value;delete config[old].pixels;plates.delete(old);live.delete(old);mapCache.delete(old);}}
+  function trimMaps(limit,key){while(mapCache.size>limit){const old=[...mapCache.keys()].find(k=>!['earth','moon',key].includes(k))||mapCache.keys().next().value;delete config[old].pixels;delete config[old].livePixels;delete config[old].layerPixels;delete config[old].liveLayers;delete config[old].layerLoading;delete config[old].layerCanvases;delete config[old].cloudsBaked;plates.delete(old);live.delete(old);mapCache.delete(old);}}
+  function previewPixels(pixels,maxW){
+    if(!pixels||pixels.width<=maxW)return pixels;
+    const w=maxW,h=Math.max(1,Math.round(w*pixels.height/pixels.width));
+    const src=canvas(pixels.width,pixels.height),sg=src.getContext('2d');sg.putImageData(pixels,0,0);
+    const dst=canvas(w,h),dg=dst.getContext('2d',{willReadFrequently:true});dg.imageSmoothingEnabled=true;dg.drawImage(src,0,0,w,h);
+    return dg.getImageData(0,0,w,h);
+  }
+  function bakeClouds(body,key){
+    if(body.cloudsBaked||!body.pixels||!body.layerCanvases?.clouds)return;
+    const w=body.pixels.width,h=body.pixels.height,c=canvas(w,h),g=c.getContext('2d',{willReadFrequently:true});
+    g.putImageData(body.pixels,0,0);
+    g.globalCompositeOperation='lighter';g.globalAlpha=.78;
+    g.drawImage(body.layerCanvases.clouds,0,0,w,h);
+    body.pixels=g.getImageData(0,0,w,h);
+    body.livePixels=previewPixels(body.pixels,1024);
+    body.cloudsBaked=true;
+    delete body.layerPixels.clouds;delete body.layerCanvases.clouds;
+    plates.delete(key);live.delete(key);
+  }
+  function loadLayer(key,body,layer){
+    const file=body.layers?.[layer];if(!file||(layer==='clouds'&&body.cloudsBaked))return;
+    body.layerPixels||={};body.layerLoading||={};body.layerCanvases||={};
+    if(body.layerPixels[layer]||body.layerLoading[layer])return;
+    body.layerLoading[layer]=true;
+    const source=new Image();source.decoding='async';
+    source.onload=()=>{
+      try {
+        const maxW=(window.innerWidth||1200)<760?1024:2048;
+        const w=Math.min(source.naturalWidth||source.width,maxW),h=Math.round(w*source.naturalHeight/source.naturalWidth),c=canvas(w,h),g=c.getContext('2d',{willReadFrequently:true});
+        g.drawImage(source,0,0,w,h);body.layerPixels[layer]=g.getImageData(0,0,w,h);body.liveLayers||={};body.liveLayers[layer]=previewPixels(body.layerPixels[layer],512);if(layer==='clouds')body.layerCanvases[layer]=c;plates.delete(key);live.delete(key);
+        if(layer==='clouds')bakeClouds(body,key);
+      }catch{body.layerPixels[layer]=null;}
+      body.layerLoading[layer]=false;window.CelestialUI?.invalidate?.();
+    };
+    source.onerror=()=>{body.layerLoading[layer]=false;body.layerPixels[layer]=null;window.CelestialUI?.invalidate?.();};
+    source.src=new URL('assets/'+file+'-map.jpg',scriptSource).href;
+  }
   function loadMap(key){
-    const body=config[key];if(!body?.map||body.pixels||body.loading||body.loadError)return;
+    const body=config[key];if(!body?.map)return;
+    for(const layer of Object.keys(body.layers||{}))loadLayer(key,body,layer);
+    if(body.pixels||body.loading||body.loadError)return;
     body.loading=true;
     const source=new Image();source.decoding='async';
     source.onload=()=>{
       try {
-        const limit=window.innerWidth<760?4:6;
+        const limit=(window.innerWidth||1200)<760?4:6;
         trimMaps(limit-1,key);
-        const w=Math.min(source.naturalWidth,4096),h=Math.round(w*source.naturalHeight/source.naturalWidth),c=canvas(w,h),g=c.getContext('2d',{willReadFrequently:true});
-        g.drawImage(source,0,0,w,h);body.pixels=g.getImageData(0,0,w,h);mapCache.set(key,true);plates.delete(key);live.delete(key);
+        const maxW=(window.innerWidth||1200)<760?2048:4096;
+        const w=Math.min(source.naturalWidth,maxW),h=Math.round(w*source.naturalHeight/source.naturalWidth),c=canvas(w,h),g=c.getContext('2d',{willReadFrequently:true});
+        g.drawImage(source,0,0,w,h);body.pixels=g.getImageData(0,0,w,h);body.livePixels=previewPixels(body.pixels,1024);mapCache.set(key,true);plates.delete(key);live.delete(key);bakeClouds(body,key);
       }catch{body.loadError=true;}
       body.loading=false;window.CelestialUI?.invalidate?.();
     };
     source.onerror=()=>{body.loading=false;body.loadError=true;window.CelestialUI?.invalidate?.();};
     source.src=new URL('assets/'+body.map+'-map.jpg',scriptSource).href;
   }
-  function mapInfo(key){const b=config[key];return {ready:!!b?.pixels,loading:!!b?.loading,error:!!b?.loadError,width:b?.pixels?.width||0,height:b?.pixels?.height||0,credit:b?.mapCredit||null,cacheSize:mapCache.size};}
+  function mapInfo(key){const b=config[key],layers=Object.keys(b?.layers||{});const ready=layers.filter(layer=>!!b?.layerPixels?.[layer]||(layer==='clouds'&&!!b?.cloudsBaked));return {ready:!!b?.pixels,loading:!!b?.loading,error:!!b?.loadError,width:b?.pixels?.width||0,height:b?.pixels?.height||0,credit:b?.mapCredit||null,cacheSize:mapCache.size,layers,layersReady:ready,cloudsBaked:!!b?.cloudsBaked};}
   loadMap('earth');loadMap('moon');
-  function sampleMap(key,body,nx,ny,nz,phase=0,latitude=0){
-    const {pixels}=body,tilt=body.tilt||0,ct=Math.cos(tilt),st=Math.sin(tilt);
+  function projectUV(body,nx,ny,nz,phase=0,latitude=0){
+    const tilt=body.tilt||0,ct=Math.cos(tilt),st=Math.sin(tilt);
     const east=nx*ct+ny*st,north=nx*st-ny*ct;
     const sn=Math.sin((body.lat||0)+latitude),cn=Math.cos((body.lat||0)+latitude);
     const lon=Math.atan2(east,nz*cn-north*sn)+(body.lon||0)+phase;
     const lat=Math.asin(clamp(north*cn+nz*sn,-1,1));
-    const u=((lon/tau+.5+1)%1)*pixels.width,v=clamp((.5-lat/Math.PI)*pixels.height,0,pixels.height-1);
-    const x0=Math.floor(u),x1=(x0+1)%pixels.width,y0=Math.floor(v),y1=Math.min(y0+1,pixels.height-1);
-    const dx=u-x0,dy=v-y0,data=pixels.data;
+    return [((lon/tau+.5+1)%1),clamp(.5-lat/Math.PI,0,1)];
+  }
+  function samplePixelsAt(pixels,u,v){
+    const x=u*pixels.width,y=clamp(v,0,1)*pixels.height;
+    const x0=Math.floor(x),x1=(x0+1)%pixels.width,y0=Math.floor(y),y1=Math.min(y0+1,pixels.height-1);
+    const dx=x-x0,dy=y-y0,data=pixels.data;
     const a=(y0*pixels.width+x0)*4,b=(y0*pixels.width+x1)*4,c=(y1*pixels.width+x0)*4,d=(y1*pixels.width+x1)*4;
-    let r=mix(mix(data[a],data[b],dx),mix(data[c],data[d],dx),dy);
-    let g=mix(mix(data[a+1],data[b+1],dx),mix(data[c+1],data[d+1],dx),dy);
-    let bl=mix(mix(data[a+2],data[b+2],dx),mix(data[c+2],data[d+2],dx),dy);
+    const r=mix(mix(data[a],data[b],dx),mix(data[c],data[d],dx),dy)|0;
+    const g=mix(mix(data[a+1],data[b+1],dx),mix(data[c+1],data[d+1],dx),dy)|0;
+    const bl=mix(mix(data[a+2],data[b+2],dx),mix(data[c+2],data[d+2],dx),dy)|0;
+    return (r<<16)|(g<<8)|bl;
+  }
+  function sampleMapUV(key,body,uv,pixels=body.pixels){
+    if(!pixels)return null;
+    const packed=samplePixelsAt(pixels,uv[0],uv[1]);
+    let r=(packed>>16)&255,g=(packed>>8)&255,bl=packed&255;
     if(key==='saturn'||key==='jupiter'){
       const luma=.29*r+.57*g+.14*bl,sat=key==='saturn'?.38:.72;
       r=mix(luma,r,sat)*1.09+9;g=mix(luma,g,sat)*1.05+8;bl=mix(luma,bl,sat)*1.03+10;
     }else if(key==='mars'){r=r*1.10+6;g*=.90;bl*=.81;}
     else if(key==='moon'){r=r*1.03+4;g=g*1.03+4;bl=bl*1.03+5;}
     return [r,g,bl];
+  }
+  function sampleMap(key,body,nx,ny,nz,phase=0,latitude=0){
+    const uv=projectUV(body,nx,ny,nz,phase,latitude);return sampleMapUV(key,body,uv);
+  }
+  function sampleLayer(body,layer,nx,ny,nz,phase=0,latitude=0,live=false){
+    const pixels=(live?body.liveLayers:body.layerPixels)?.[layer];if(!pixels)return null;
+    const uv=projectUV(body,nx,ny,nz,phase,latitude);return samplePixelsAt(pixels,uv[0],uv[1]);
+  }
+  function sampleLayerUV(body,layer,uv,live=false){
+    const pixels=(live?body.liveLayers:body.layerPixels)?.[layer];return pixels?samplePixelsAt(pixels,uv[0],uv[1]):null;
+  }
+  function maxChannel(packed){return Math.max((packed>>16)&255,(packed>>8)&255,packed&255);}
+  function shadeSurface(key, body, rgb, x, y, z, time = 0, phase = 0, latitude = 0, tx = x, ty = y, tz = z, uv = null, live = false) {
+    const rocky = !['earth', 'venus', 'jupiter', 'saturn', 'uranus', 'neptune'].includes(key);
+    const gas = ['jupiter', 'saturn', 'uranus', 'neptune'].includes(key);
+    const xx = x + .31 * z, yy = y - .22 * z;
+    // Relief is procedural where no height map exists. It is deliberately subtle on
+    // gas giants and stronger on airless rock, so every body gains shading without
+    // pretending that an invented normal map is measured topography.
+    const relief = rocky ? .30 : key === 'earth' ? .18 : .08;
+    const bx = noise(xx * 39 + 11, yy * 43 - 7) - .5;
+    const by = noise(xx * 47 - 5, yy * 37 + 13) - .5;
+    let nx = x + bx * relief * (1 - .35 * z), ny = y + by * relief * (1 - .35 * z), nz = z;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    let r = rgb[0], g = rgb[1], bl = rgb[2];
+    if (key === 'earth' && !body.cloudsBaked) {
+      const cloudRGB = uv ? sampleLayerUV(body, 'clouds', uv, live) : sampleLayer(body, 'clouds', tx, ty, tz, phase, latitude, live);
+      let cloud;
+      if (cloudRGB != null) cloud = clamp(maxChannel(cloudRGB) / 255 * 1.16, 0, 1);
+      else {
+        const c1 = noise(xx * 7.2 + phase * 2.7 + time * .010, yy * 11.4 - time * .006);
+        const c2 = noise(xx * 19.5 - time * .018 + phase * 1.6, yy * 23.2 + time * .011);
+        cloud = smooth(clamp((c1 * .62 + c2 * .38 - .54) * 4.8, 0, 1));
+      }
+      if (cloud > .01) { r = mix(r, 238, cloud * .78); g = mix(g, 243, cloud * .78); bl = mix(bl, 249, cloud * .78); }
+    } else if (key === 'venus') {
+      const veil = smooth(clamp((noise(xx * 5.6 + phase * 2, yy * 9.5 - time * .008) - .40) * 3.2, 0, 1));
+      r = mix(r, 246, veil * .26); g = mix(g, 224, veil * .22); bl = mix(bl, 178, veil * .16);
+    }
+    const lx = .72, ly = -.27, lz = .64;
+    const diffuse = Math.max(0, nx * lx + ny * ly + nz * lz);
+    const ambient = .035 + .045 * z;
+    const term = ambient + Math.pow(diffuse, .82) * 1.08;
+    const limb = .69 + .31 * Math.pow(Math.max(0, z), .42);
+    const lit = term * limb;
+    r *= lit; g *= lit; bl *= lit;
+    let spec = key === 'earth'
+      ? (bl > r + 8 && bl > g - 2 ? .62 : bl > 150 ? .24 : .04)
+      : gas ? .20 : rocky ? .025 : .34;
+    if (key === 'earth') {
+      const specMask = spec > .03 ? (uv ? sampleLayerUV(body, 'specular', uv, live) : sampleLayer(body, 'specular', tx, ty, tz, phase, latitude, live)) : null;
+      if (specMask != null) spec *= clamp(maxChannel(specMask) / 255 * 1.35, 0, 1);
+    }
+    if (spec > .03) {
+      const hx = lx, hy = ly, hz = lz + 1, hl = Math.hypot(hx, hy, hz);
+      const highlight = Math.pow(Math.max(0, (nx * hx + ny * hy + nz * hz) / hl), 28) * spec * 255;
+      r += highlight; g += highlight; bl += highlight;
+    }
+    if (key === 'earth' && diffuse < .18) {
+      const night = uv ? sampleLayerUV(body, 'night', uv, live) : sampleLayer(body, 'night', tx, ty, tz, phase, latitude, live);
+      if (night != null) {
+        const lights = clamp(maxChannel(night) / 255, 0, 1);
+        const dark = clamp((.18 - diffuse) * 5.4, 0, 1);
+        r += lights * dark * 255 * .92;
+        g += lights * dark * 255 * .68;
+        bl += lights * dark * 255 * .34;
+      }
+    }
+    return [r, g, bl];
   }
   function generated(key,body,x,y,z){
     const seed=body.seed,xx=x+.35*z,yy=y-.19*z;
@@ -168,13 +289,19 @@
       base=[mix(base[0],92,spots*.7),mix(base[1],58,spots*.7),mix(base[2],34,spots*.7)];
       k=.82+.30*broad+.16*mid+.10*detail;
     }else if(body.style==='cracks'){
-      const crack=clamp(1-Math.abs(noise(xx*7+seed,yy*7)-.5)*26);
-      base=[mix(base[0],168,crack*.75),mix(base[1],150,crack*.75),mix(base[2],128,crack*.75)];
-      k=.90+.14*broad+.08*mid+.06*detail;
+      const crack=clamp(1-Math.abs(noise(xx*7+seed,yy*7)-.5)*26+1-Math.abs(noise(xx*19-seed,yy*17+seed)-.5)*34,0,1);
+      base=[mix(base[0],176,crack*.78),mix(base[1],158,crack*.78),mix(base[2],136,crack*.78)];
+      k=.84+.18*broad+.10*mid+.08*detail;
     }else if(body.style==='ice'){
-      k=.92+.10*broad+.06*mid+.04*detail;
+      const fracture=clamp(1-Math.abs(noise(xx*11+seed,yy*13-seed)-.5)*24,0,1);
+      const mottle=noise(xx*5-seed,yy*6+seed);
+      base=[mix(base[0],174,fracture*.34),mix(base[1],204,fracture*.42),mix(base[2],214,fracture*.46)];
+      k=.86+.12*mottle+.07*mid+.05*detail;
     }else if(body.style==='haze'){
-      k=.90+.06*(.5+.5*Math.sin(y*9+seed))+.05*broad+.03*detail;
+      const bands=.5+.5*Math.sin(y*13+seed+noise(xx*4+seed,yy*5)*2.6);
+      const hood=clamp((Math.abs(y)-.55)*2.8,0,1);
+      base=[mix(base[0],232,hood*.34),mix(base[1],194,hood*.26),mix(base[2],126,hood*.20)];
+      k=.86+.10*bands+.05*broad+.03*detail;
     }else k=.67+.39*broad+.22*mid+.12*detail;
     return [base[0]*k,base[1]*k,base[2]*k];
   }
@@ -216,7 +343,11 @@
       const x=(i+.5)*2/n-1,y=(j+.5)*2/n-1,d=x*x+y*y;
       if(d>=1)continue;
       const z=Math.sqrt(1-d),offset=(j*n+i)*4;
-      const rgb=key==='sun'?photosphere(x,y,z):body.pixels?sampleMap(key,body,x,y,z):generated(key,body,x,y,z);
+      let rgb,uv=null;
+      if(key==='sun')rgb=photosphere(x,y,z);
+      else if(body.pixels){uv=projectUV(body,x,y,z);rgb=sampleMapUV(key,body,uv);}
+      else rgb=generated(key,body,x,y,z);
+      if(key!=='sun')rgb=shadeSurface(key,body,rgb,x,y,z,0,0,0,x,y,z,uv);
       data[offset]=rgb[0];data[offset+1]=rgb[1];data[offset+2]=rgb[2];data[offset+3]=255*clamp((1-Math.sqrt(d))*n*.5+.46);
     }
     g.putImageData(pixels,0,0);
@@ -237,17 +368,19 @@
     if(slot&&slot.size===size&&slot.stamp===stamp&&slot.phase===phase&&slot.latitude===latitude)return slot.canvas;
     const c=slot&&slot.size===size?slot.canvas:canvas(size);
     const g=c.getContext('2d'),pixels=g.createImageData(size,size),data=pixels.data;
-    const cs=Math.cos(phase),sn=Math.sin(phase);
+    const cs=Math.cos(phase),sn=Math.sin(phase),lc=Math.cos(latitude),ls=Math.sin(latitude);
     for(let j=0;j<size;j++)for(let i=0;i<size;i++){
       const x=(i+.5)*2/size-1,y=(j+.5)*2/size-1,d=x*x+y*y;
       if(d>=1)continue;
       const z=Math.sqrt(1-d),offset=(j*size+i)*4;
-      let rgb;
+      let rgb,uv=null,wx=x,wy=y,wz=z;
       if(key==='sun')rgb=photosphere(x,y,z,time);
-      else if(body.pixels)rgb=sampleMap(key,body,x,y,z,phase,latitude);
       else {
-        const ry=y*Math.cos(latitude)+z*Math.sin(latitude),rz=-y*Math.sin(latitude)+z*Math.cos(latitude);
-        rgb=generated(key,body,x*cs+rz*sn,ry,-x*sn+rz*cs);
+        const ry=y*lc+z*ls,rz=-y*ls+z*lc;
+        wx=x*cs+rz*sn;wy=ry;wz=-x*sn+rz*cs;
+        if(body.pixels){uv=projectUV(body,x,y,z,phase,latitude);rgb=sampleMapUV(key,body,uv,body.livePixels||body.pixels);}
+        else rgb=generated(key,body,wx,wy,wz);
+        rgb=shadeSurface(key,body,rgb,wx,wy,wz,time,phase,latitude,x,y,z,uv,true);
       }
       data[offset]=rgb[0];data[offset+1]=rgb[1];data[offset+2]=rgb[2];data[offset+3]=255*clamp((1-Math.sqrt(d))*size*.5+.46);
     }
@@ -258,18 +391,6 @@
     if(!live.has(key)&&live.size>=6)live.delete(live.keys().next().value);
     live.delete(key);live.set(key,{canvas:c,size,stamp,phase,latitude});
     return c;
-  }
-  function shadow(n){
-    if(masks.has(n))return masks.get(n);
-    const c=canvas(n),g=c.getContext('2d'),p=g.createImageData(n,n);
-    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
-      const x=(i+.5)*2/n-1,y=(j+.5)*2/n-1,d=x*x+y*y;if(d>=1)continue;
-      const z=Math.sqrt(1-d),light=x*.90+z*.435;
-      const a=Math.max(0,light),factor=.14+.85*Math.pow(a,.65)+.034*z;
-      const k=(j*n+i)*4;
-      p.data[k]=2;p.data[k+1]=6;p.data[k+2]=15;p.data[k+3]=255*clamp(1-factor)*clamp((1-Math.sqrt(d))*n*.5+.46);
-    }
-    g.putImageData(p,0,0);masks.set(n,c);return c;
   }
   function atmosphere(color){
     if(atmospheres.has(color))return atmospheres.get(color);
@@ -416,9 +537,10 @@
       if(air){
         ctx.save();ctx.rotate(angle);ctx.drawImage(atmosphere(air),-r*1.08,-r*1.08,r*2.16,r*2.16);ctx.restore();
       }
-      ctx.drawImage(anim||orient?surfaceAt(key,n,phase,clock,options.hd?1024:fx.cap,options.latitude||0):surface(key,n),-r,-r,2*r,2*r);
-      const maskRadius=r*(1+.83/n);
-      ctx.save();ctx.rotate(angle);ctx.drawImage(shadow(n),-maskRadius,-maskRadius,2*maskRadius,2*maskRadius);
+      const mobile=window.innerWidth<760;
+      const hdCap=mobile?(r>260?512:r>170?384:r>110?256:192):(r>800?1024:r>560?768:r>300?512:r>200?384:256);
+      ctx.drawImage(anim||orient?surfaceAt(key,n,phase,clock,options.hd?hdCap:fx.cap,options.latitude||0):surface(key,n),-r,-r,2*r,2*r);
+      ctx.save();ctx.rotate(angle);
       if(air){
         ctx.lineWidth=Math.max(.35,r*.016);ctx.strokeStyle=air+'93';
         ctx.beginPath();ctx.arc(0,0,r*.993,-1.14,1.14);ctx.stroke();

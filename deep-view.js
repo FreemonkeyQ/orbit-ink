@@ -98,27 +98,28 @@
     const dormant = r.name === 'Gaia BH1' || d.dormant === true || d.accretion === false;
     const jets = !dormant && (d.jets === true || /^(3C 273|天鹅座 X-1|Cygnus X-1)$/.test(r.name));
     const accretion = !dormant && (jets || r.kind === 'quasar' || d.accretion === true || /吸积|accret/i.test(`${r.fact || ''} ${d.note || ''}`));
-    function add(x, y, z, c, size = 1, alpha = .65, beam = false) { points.push({x, y, z, c, s: size, a: alpha, beam}); }
+    function add(x, y, z, c, size = 1, alpha = .65, beam = false, dust = false, halo = false) { points.push({x, y, z, c, s: size, a: alpha, beam, dust, halo}); }
     function sphere(radius = 1) {
       const y = rand() * 2 - 1, a = rand() * TAU, rr = radius * Math.cbrt(rand()), q = Math.sqrt(1 - y * y) * rr;
       return [Math.cos(a) * q, y * rr, Math.sin(a) * q];
     }
     function sample(mode, i, localShape = shape) {
-      let x, y, z, c = '#c5deff', size = .65 + rand() ** 3 * 1.6, alpha = .35 + rand() * .5;
+      let x, y, z, c = '#c5deff', size = .65 + rand() ** 3 * 1.6, alpha = .35 + rand() * .5, dust = false, halo = false;
       const a = rand() * TAU, g = gauss;
       if (['milkyway', 'spiral', 'barred', 'interacting'].includes(mode)) {
         const bulge = rand() < .18, bar = !bulge && (mode === 'barred' || mode === 'milkyway') && rand() < .16;
-        if (bulge) { [x, y, z] = sphere(.22); y *= .85; c = '#ffe2ad'; }
+        if (bulge) { [x, y, z] = sphere(.22); y *= .85; c = '#ffe2ad'; halo = true; }
         else if (bar) {
           const angle = finite(d.barAngle, .72), bx = g() * .25, bz = g() * .05;
-          x = bx * Math.cos(angle) - bz * Math.sin(angle); z = bx * Math.sin(angle) + bz * Math.cos(angle); y = g() * .055; c = '#ffddb2';
+          x = bx * Math.cos(angle) - bz * Math.sin(angle); z = bx * Math.sin(angle) + bz * Math.cos(angle); y = g() * .055; c = '#ffddb2'; halo = rand() < .35;
         } else {
           const rr = .1 + rand() ** .6 * .9, arm = i % (mode === 'spiral' ? 2 : 4);
           const angle = arm * TAU / (mode === 'spiral' ? 2 : 4) + rr * 5 + g() * .14;
           x = Math.cos(angle) * rr; z = Math.sin(angle) * rr;
           y = g() * (.025 + .025 * (1 - rr)) + .12 * rr ** 2 * Math.sin(angle * 2 + rr * 3);
           c = rand() < .045 ? '#ff99bf' : '#aacdff';
-          if (rand() < .055) { [x, y, z] = sphere(1.02); alpha = .25; }
+          dust = rand() < .10; halo = !dust && rand() < .055;
+          if (rand() < .055) { [x, y, z] = sphere(1.02); alpha = .25; halo = true; }
         }
         if (mode === 'interacting') {
           const side = i % 2 ? 1 : -1, ny = y * .7 - z * side * .55;
@@ -126,12 +127,14 @@
           if (rand() < .22) { const tail = rand(); x = side * (.45 + tail * .8); z = side * (.25 + Math.sin(tail * 3) * .55); y = side * tail * .38 + g() * .045; }
         }
       } else if (mode === 'elliptical') {
-        [x, y, z] = sphere(rand() < .6 ? .45 : 1); x *= 1.05; y *= .66; z *= .8; c = '#ffe2b4';
+        [x, y, z] = sphere(rand() < .6 ? .45 : 1); x *= 1.05; y *= .66; z *= .8; c = '#ffe2b4'; halo = rand() < .03;
       } else if (mode === 'ring') {
         const rr = .78 + g() * .07; x = Math.cos(a) * rr; z = Math.sin(a) * rr; y = g() * .08;
-        if (rand() < .1) { [x, y, z] = sphere(.16); c = '#ffe2b4'; }
+        if (rand() < .1) { [x, y, z] = sphere(.16); c = '#ffe2b4'; halo = true; }
+        else halo = rand() < .02;
       } else if (mode === 'nebula') {
         c = i % 3 ? '#de91b0' : '#78d8d6'; alpha = .12 + rand() * .28; size = 1.3 + rand() * 3;
+        dust = rand() < .09;
         if (/ring|helix|catseye/.test(localShape)) {
           const rr = (localShape === 'catseye' ? .36 + (i % 3) * .19 : .66) + g() * .07;
           x = Math.cos(a) * rr; z = Math.sin(a) * rr * .85; y = g() * (localShape === 'helix' ? .2 : .13);
@@ -152,7 +155,7 @@
             if (part < .68) { x = -.12 + h * .17 + g() * .1; y = h * .95 - .65; }
             else if (part < .94) { x = -.12 + rand() * .47; y = .33 + g() * .11 - x * .3; }
             else { x = -.1 + g() * .035; y = .43 + rand() * .22; }
-            z = g() * .12; c = '#5f596c'; alpha = .8;
+            z = g() * .12; c = '#5f596c'; alpha = .8; dust = true;
           }
         } else {
           const lobe = i % 5, angle = lobe * 2.4;
@@ -163,15 +166,16 @@
         [x, y, z] = sphere(mode === 'pulsar' ? .13 : .43);
         const length = Math.hypot(x, y, z) || 1, radius = mode === 'pulsar' ? .13 : .43;
         x *= radius / length; y *= radius / length; z *= radius / length;
-        c = mode === 'pulsar' ? '#b9e9ff' : r.color || '#ffd5a1'; size = 1.1 + rand() * 1.8;
+        c = mode === 'pulsar' ? '#b9e9ff' : r.color || '#ffd5a1'; size = 1.1 + rand() * 1.8; halo = true;
       } else {
         const open = /open|疏散|昴星/.test(`${localShape} ${r.name} ${r.fact || ''}`);
         [x, y, z] = sphere(open ? 1 : rand() < .55 ? .45 : 1);
         if (mode === 'irregular') { x = x * .42 + Math.cos(i % 5 * 2.4) * .5; y *= .45; z = z * .5 + Math.sin(i % 5 * 2.4) * .4; }
         c = mode === 'cluster' && !open && rand() < .4 ? '#ffdfa9' : '#badbff';
+        if (mode === 'cluster') { const tone = rand(); c = tone < .22 ? '#fff1d0' : tone < .52 ? '#cfe2ff' : tone < .72 ? '#ffd9a0' : '#a9c6ff'; halo = rand() < .12; }
         if (mode === 'region') alpha = .2;
       }
-      return {x, y, z, c, s: size, a: alpha, beam: false};
+      return {x, y, z, c, s: size, a: alpha, beam: false, dust, halo};
     }
     const memberReserve = Math.min(Math.floor(budget * .48), members.length * (group ? 180 : 100));
     const mainCount = Math.max(0, budget - memberReserve);
@@ -209,7 +213,7 @@
       for (let i = 0; i < perMember; i++) {
         const p = sample(mode, i, member.shape || 'cloud'), size = member.size;
         if (member.color) p.c = member.color;
-        add(member.relative[0] + p.x * size, member.relative[1] + (p.y * Math.cos(angle) - p.z * Math.sin(angle)) * size, member.relative[2] + (p.y * Math.sin(angle) + p.z * Math.cos(angle)) * size, p.c, p.s + .3, .75);
+        add(member.relative[0] + p.x * size, member.relative[1] + (p.y * Math.cos(angle) - p.z * Math.sin(angle)) * size, member.relative[2] + (p.y * Math.sin(angle) + p.z * Math.cos(angle)) * size, p.c, p.s + .3, .75, false, p.dust, p.halo);
       }
     }
     return {name: r.name, type, shape, points, members, data: d, record: r, budget, dormant, accretion, jets, group};
@@ -292,10 +296,19 @@
     g.addColorStop(1, dark ? '#070b1300' : 'rgba(120,170,255,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, Math.max(1, radius), 0, TAU); ctx.fill();
   }
+  function starfield(ctx, b) {
+    const rand = random(0x9e3779b9);
+    ctx.save(); ctx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 150; i++) {
+      const x = b.x + rand() * b.w, y = b.y + rand() * b.h, size = rand() < .92 ? 1 : 1.7;
+      ctx.fillStyle = `rgba(184,214,244,${.035 + rand() * .13})`;
+      ctx.fillRect(x, y, size, size);
+    }
+    ctx.restore();
+  }
   function drawPoints(ctx, m, cam, b, time) {
-    ctx.globalCompositeOperation = 'lighter';
     const phase = time * TAU * .25, co = Math.cos(phase), si = Math.sin(phase), tilt = .58;
-    for (const p of m.points) {
+    const project = p => {
       let x = p.x, y = p.y, z = p.z;
       if (p.beam) {
         // Tilted magnetic axis rotates around the spin axis, not just its opacity.
@@ -303,7 +316,31 @@
         y = -x * Math.sin(tilt) + y * Math.cos(tilt);
         x = tx * co - z * si; z = tx * si + z * co;
       }
-      const q = cam.project(x, y, z);
+      return {q: cam.project(x, y, z), p};
+    };
+    ctx.globalCompositeOperation = 'source-over';
+    for (const p of m.points) {
+      if (!p.dust) continue;
+      const {q} = project(p);
+      if (q.x < b.x || q.y < b.y || q.x > b.x + b.w || q.y > b.y + b.h) continue;
+      const size = Math.max(1.8, p.s * cam.scale / 320 * q.size * 2.1);
+      ctx.globalAlpha = clamp(p.a * (.55 + q.depth * .15), .08, .42);
+      ctx.fillStyle = '#060c15';
+      ctx.fillRect(q.x - size / 2, q.y - size / 2, size, size);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of m.points) {
+      if (!p.halo) continue;
+      const {q} = project(p);
+      if (q.x < b.x || q.y < b.y || q.x > b.x + b.w || q.y > b.y + b.h) continue;
+      const size = Math.max(2.2, p.s * cam.scale / 320 * q.size * 2.6);
+      ctx.globalAlpha = clamp(p.a * (.32 + q.depth * .10), .06, .38);
+      ctx.fillStyle = p.c;
+      ctx.fillRect(q.x - size / 2, q.y - size / 2, size, size);
+    }
+    for (const p of m.points) {
+      if (p.dust) continue;
+      const {q} = project(p);
       if (q.x < b.x || q.y < b.y || q.x > b.x + b.w || q.y > b.y + b.h) continue;
       ctx.globalAlpha = clamp(p.a * (.75 + q.depth * .16), .07, .95);
       ctx.fillStyle = p.c;
@@ -311,6 +348,26 @@
       ctx.fillRect(q.x - size / 2, q.y - size / 2, size, size);
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  function blackHole(ctx, cx, cy, radius, accretion, time) {
+    if (!accretion) return;
+    const pulse = .94 + .06 * Math.sin(time * 1.15);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-.22); ctx.scale(1, .47);
+    const g = ctx.createRadialGradient(0, 0, radius * .82, 0, 0, radius * 1.28);
+    g.addColorStop(0, 'rgba(255,247,224,0)'); g.addColorStop(.32, 'rgba(255,227,177,.28)');
+    g.addColorStop(.52, 'rgba(255,160,91,.68)'); g.addColorStop(.72, 'rgba(255,107,54,.24)');
+    g.addColorStop(1, 'rgba(255,80,40,0)');
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, radius * 1.28, 0, TAU); ctx.arc(0, 0, radius * .84, 0, TAU, true); ctx.fill();
+    ctx.strokeStyle = `rgba(255,233,194,${.62 * pulse})`; ctx.lineWidth = Math.max(.7, radius * .035);
+    ctx.beginPath(); ctx.arc(0, 0, radius * 1.08, -2.65, -.25); ctx.stroke();
+    ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(255,243,214,.88)'; ctx.lineWidth = Math.max(.75, radius * .028);
+    ctx.beginPath(); ctx.arc(cx, cy, radius * .64, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(186,218,255,.30)'; ctx.lineWidth = Math.max(.5, radius * .016);
+    ctx.beginPath(); ctx.arc(cx, cy, radius * .72, 0, TAU); ctx.stroke();
+    ctx.restore();
   }
   function drawMembers(ctx, s, b, m, cam) {
     for (const member of m.members) {
@@ -389,14 +446,32 @@
       const scene = {x: b.x, y: b.y + 28, w: b.w, h: Math.max(0, b.h - 110)};
       // The outer save owns this narrower clip until the complete frame restores it.
       ctx.beginPath(); ctx.rect(scene.x, scene.y, scene.w, scene.h); ctx.clip();
+      starfield(ctx, scene);
       drawPoints(ctx, m, cam, scene, time);
       const core = cam.project(0, 0, 0), cx = core.x, cy = core.y;
       if (m.type === 'blackhole') {
         glow(ctx, cx, cy, Math.max(8, cam.scale * .2), '#02050b', true);
-        ctx.strokeStyle = m.accretion ? '#ffd297bb' : '#70849b88'; ctx.lineWidth = 1.3;
-        ctx.beginPath(); ctx.arc(cx, cy, Math.max(5, cam.scale * .15), 0, TAU); ctx.stroke();
-      } else if (m.type === 'pulsar') glow(ctx, cx, cy, cam.scale * .08, '#d8f5ff');
-      else if (m.type === 'star') glow(ctx, cx, cy, cam.scale * .09, r.color || '#ffdfb5');
+        blackHole(ctx, cx, cy, Math.max(8, cam.scale * .15), m.accretion, time);
+        if (!m.accretion) {
+          ctx.strokeStyle = '#70849b88'; ctx.lineWidth = 1.3;
+          ctx.beginPath(); ctx.arc(cx, cy, Math.max(5, cam.scale * .15), 0, TAU); ctx.stroke();
+        }
+      } else if (m.type === 'pulsar') {
+        glow(ctx, cx, cy, cam.scale * .08, '#d8f5ff');
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const pulse = .72 + .28 * Math.sin(time * 2.2);
+        for (const k of [.15, .23, .31]) {
+          ctx.strokeStyle = `rgba(142,213,255,${.22 * pulse})`; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.ellipse(cx, cy, cam.scale * k, cam.scale * k * .38, -.3, 0, TAU); ctx.stroke();
+        }
+        ctx.restore();
+      } else if (m.type === 'star') {
+        glow(ctx, cx, cy, cam.scale * .11, r.color || '#ffdfb5');
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(255,238,205,.35)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, cam.scale * .075, 0, TAU); ctx.stroke();
+        ctx.restore();
+      }
       snapshots(ctx, s, b, m);
       drawMembers(ctx, s, b, m, cam);
       if (m.type === 'milkyway') {

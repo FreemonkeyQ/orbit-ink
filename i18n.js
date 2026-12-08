@@ -84,7 +84,7 @@
     '全程巡游': 'Grand tour',
     '停止全程巡游': 'Stop the grand tour',
     '停止巡游': 'Stop tour',
-    '从地球自动巡游到史蒂文森 2-18': 'Fly the whole route from Earth to Stephenson 2-18',
+    '从地球自动巡游到可观测宇宙边缘': 'Fly the whole route from Earth to the edge of the observable universe',
     '巡游中': 'On tour',
     '自动巡游': 'Auto tour',
     '全程巡游已停止': 'Grand tour stopped',

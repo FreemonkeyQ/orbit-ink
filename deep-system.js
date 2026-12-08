@@ -30,7 +30,6 @@
     if (c[0] === '#') colorCache.set(c, out);
     return out;
   }
-  function mixColor(a, b, t) { const ca = colorRgb(a), cb = colorRgb(b); return `rgb(${Math.round(lerp(ca[0], cb[0], t))},${Math.round(lerp(ca[1], cb[1], t))},${Math.round(lerp(ca[2], cb[2], t))})`; }
   const textures = new Map(), plates = new Map();
   function cachePlate(key,canvas){
     const limit=window.innerWidth<760?4*1024*1024:8*1024*1024;
@@ -40,50 +39,70 @@
     }
     plates.set(key,canvas);return canvas;
   }
+  function paletteAt(palette, t) {
+    t = clamp(t, 0, 1) * (palette.length - 1);
+    const i = Math.min(palette.length - 2, Math.floor(t)), f = t - i;
+    const a = colorRgb(palette[i]), b = colorRgb(palette[i + 1]);
+    return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
+  }
   function planetTexture(sysName, p) {
     const key = sysName + '/' + p.key + ':tex';
     if (textures.has(key)) return textures.get(key);
-    const W = 512, H = 256, c = document.createElement('canvas');
+    const W = window.innerWidth < 760 ? 512 : 1024, H = W >> 1, c = document.createElement('canvas');
     c.width = W; c.height = H;
     const g = c.getContext('2d'), img = g.createImageData(W, H), data = img.data;
     let seed=2166136261;
-    for(const c of sysName+'/'+p.key)seed=Math.imul(seed^c.charCodeAt(0),16777619);
+    for(const ch of sysName+'/'+p.key)seed=Math.imul(seed^ch.charCodeAt(0),16777619);
     seed=seed>>>0;
     for (let y = 0; y < H; y++) {
       const lat = (y + .5) / H * Math.PI - Math.PI / 2;
+      const slat = Math.sin(lat);
       for (let x = 0; x < W; x++) {
-        const lon = (x + .5) / W * TAU;
-        const n = fbm(lon * 3.2, lat * 4.8, seed);
-        const n2 = fbm(lon * 12 + n * 2, lat * 14 + n, seed + 23);
-        const n3 = noise2(lon * 47, lat * 49, seed + 41);
+        const lon = (x + .5) / W * TAU, co = Math.cos(lon), si = Math.sin(lon);
+        // Periodic longitude coordinates remove the visible left/right seam.
+        const n = fbm(co * 3.1 + 4, si * 3.1 + slat * 3.4, seed);
+        const n2 = fbm(co * 12 + n * 2, si * 12 + slat * 13 + n, seed + 23);
+        const n3 = noise2(co * 47 + 9, si * 47 + slat * 49, seed + 41);
         let col;
         if (p.style === 'lava') {
-          const crack = Math.abs(n2 - .48); col = crack < .035 ? p.palette[2] : (n3 > .72 ? p.palette[3] : (n > .50 ? p.palette[1] : p.palette[0]));
-          if (crack < .035 && n3 > .5) col = p.palette[3];
+          const crack = 1 - clamp(Math.abs(n2 - .48) * 24, 0, 1);
+          const hot = smooth(clamp((n3 - .68) * 5, 0, 1));
+          col = paletteAt(p.palette, .16 + n * .36 + hot * .30 - crack * .18);
+          if (crack > .22) col = paletteAt(p.palette, .64 + crack * .30 + hot * .05);
         } else if (p.style === 'desert') {
-          col = n2 < .30 ? p.palette[0] : n2 < .62 ? p.palette[1] : n2 < .84 ? p.palette[2] : p.palette[3];
-          if (n3 < .12) col = p.palette[0];
+          const dust = smooth(clamp((n2 - .28) * 2.8, 0, 1));
+          const rock = smooth(clamp((n3 - .60) * 4, 0, 1));
+          col = paletteAt(p.palette, .16 + dust * .55 + rock * .22 + Math.abs(slat) * .12);
         } else if (p.style === 'ice') {
-          col = n2 < .26 ? p.palette[0] : n2 < .55 ? p.palette[1] : n2 < .81 ? p.palette[2] : p.palette[3];
-          if (Math.abs(lat) > 1.12) col = p.palette[3];
+          const ice = smooth(clamp((n2 - .32) * 2.4 + Math.abs(slat) * .50, 0, 1));
+          const frost = smooth(clamp((n3 - .56) * 4.5, 0, 1));
+          col = paletteAt(p.palette, .20 + ice * .62 + frost * .16);
         } else if (p.style === 'gas') {
-          const band = Math.sin(lat * 13 + n * 2.5) + .35 * Math.sin(lat * 31 + n2);
-          col = band > .55 ? p.palette[3] : band > .1 ? p.palette[2] : band > -.45 ? p.palette[1] : p.palette[0];
-          if (n3 > .82) col = p.palette[3];
+          const band = .5 + .5 * Math.sin(lat * 13 + n * 2.8);
+          const fine = .5 + .5 * Math.sin(lat * 47 + n2 * 5 + si * .7);
+          const storm = Math.exp(-(((co + .34) / .23) ** 2 + ((slat - .16) / .075) ** 2) * 1.8);
+          const t = .17 + band * .46 + (fine - .5) * .10 + (n2 - .5) * .13 - storm * .20;
+          col = paletteAt(p.palette, t);
+          if (storm > .35) col = paletteAt(p.palette, .88);
         } else {
           const land = smooth(clamp((n2 - .43) * 5, 0, 1));
-          const cloud = smooth(clamp((n3 - .62) * 6, 0, 1));
-          col = land > .5 ? p.palette[2] : p.palette[1];
-          col = mixColor(col, p.palette[3], cloud * .55);
-          if (Math.abs(lat) > 1.15) col = mixColor(col, p.palette[3], .7);
-          if (p.style === 'ocean' && land < .2) col = mixColor(p.palette[0], p.palette[1], n3);
+          const relief = smooth(clamp((n3 - .52) * 5, 0, 1));
+          const cloud = smooth(clamp((n3 * .55 + n * .45 - .53) * 5.2, 0, 1));
+          const t = .22 + land * .42 + relief * .15 + Math.abs(slat) * .10;
+          col = paletteAt(p.palette, t);
+          if (p.style === 'ocean' && land < .28) col = paletteAt(p.palette, .08 + (1 - land) * .22);
+          if (cloud > .01) {
+            const lit = clamp(.58 + .42 * (n3 - .5), .3, 1);
+            col = [lerp(col[0], 245, cloud * .64 * lit), lerp(col[1], 247, cloud * .64 * lit), lerp(col[2], 250, cloud * .64 * lit)];
+          }
+          if (Math.abs(lat) > 1.12) col = [lerp(col[0], 244, .62), lerp(col[1], 248, .62), lerp(col[2], 251, .62)];
         }
-        const [r, gg, b] = colorRgb(col), i = (y * W + x) * 4;
-        data[i] = r; data[i + 1] = gg; data[i + 2] = b; data[i + 3] = 255;
+        const i = (y * W + x) * 4;
+        data[i] = col[0]; data[i + 1] = col[1]; data[i + 2] = col[2]; data[i + 3] = 255;
       }
     }
     g.putImageData(img, 0, 0);
-    if(textures.size>=8)textures.delete(textures.keys().next().value);
+    if(textures.size>=6)textures.delete(textures.keys().next().value);
     textures.set(key, c); return c;
   }
   function planetPlate(sysName, p, size = 256, phase = 0, latitude = 0) {
@@ -101,8 +120,15 @@
       const lon = Math.atan2(rz, nx)+phase, lat = Math.asin(clamp(ry, -1, 1));
       const u = (((lon / TAU + .5) % 1 + 1) % 1) * (tex.width - 1), v = (.5 - lat / Math.PI) * (tex.height - 1);
       const si = (Math.floor(v) * tex.width + Math.floor(u)) * 4;
-      const light = .22 + .90 * Math.max(0, nx * -.58 + ny * -.55 + nz * .60), idx = (y * s + x) * 4;
-      data[idx] = src[si] * light; data[idx + 1] = src[si + 1] * light; data[idx + 2] = src[si + 2] * light;
+      const dot = Math.max(0, nx * -.58 + ny * -.55 + nz * .60);
+      const light = (.035 + Math.pow(dot, .86) * 1.03) * (.70 + .30 * Math.pow(Math.max(0, nz), .42));
+      const spec = p.style === 'ocean' || p.style === 'ice' ? Math.pow(dot, 26) * 54 : p.style === 'gas' ? Math.pow(dot, 18) * 18 : 0;
+      const rim = smooth(clamp((Math.sqrt(d) - .78) / .21, 0, 1));
+      const rimTint = p.style === 'gas' ? [248, 196, 146] : p.style === 'ice' ? [196, 232, 245] : [132, 198, 224];
+      const idx = (y * s + x) * 4;
+      data[idx] = clamp(src[si] * light + spec * .72 + rimTint[0] * rim * .20, 0, 255);
+      data[idx + 1] = clamp(src[si + 1] * light + spec * .84 + rimTint[1] * rim * .20, 0, 255);
+      data[idx + 2] = clamp(src[si + 2] * light + spec + rimTint[2] * rim * .20, 0, 255);
       data[idx + 3] = 255 * clamp((1 - Math.sqrt(d)) * s * .48 + .50, 0, 1);
     }
     g.putImageData(out, 0, 0);
@@ -111,7 +137,7 @@
   function starPlate(sys) {
     const key = 'star/' + sys.star.name;
     if (plates.has(key)) return plates.get(key);
-    const size = 384, c = document.createElement('canvas');
+    const size = 512, c = document.createElement('canvas');
     c.width = c.height = size;
     const g = c.getContext('2d'), out = g.createImageData(size, size), data = out.data;
     const rgb = colorRgb(sys.star.color || '#e97854');
@@ -119,13 +145,17 @@
       const nx = (x + .5) / size * 2 - 1, ny = (y + .5) / size * 2 - 1, d = nx * nx + ny * ny;
       if (d >= 1) continue;
       const nz = Math.sqrt(1 - d), lon = Math.atan2(nz, nx), lat = Math.asin(clamp(ny, -1, 1));
-      const gran = fbm(lon * 8 + 2, lat * 8, 4411) * .55 + noise2(lon * 31, lat * 31, 4423) * .28 + noise2(lon * 93, lat * 93, 4427) * .17;
-      const spot = fbm(lon * 3.1 + 1, lat * 4.2, 4431), limb = .58 + .42 * Math.pow(nz, .34);
-      const hot = gran > .62 ? (gran - .62) * 2.4 : 0, dark = spot < .30 ? (.30 - spot) * 2.4 : 0;
+      const co = Math.cos(lon), si = Math.sin(lon);
+      const gran = fbm(co * 8 + 2, si * 8 + lat * 7, 4411) * .50 + noise2(co * 31, si * 31 + lat * 23, 4423) * .30 + noise2(co * 93, si * 93 + lat * 61, 4427) * .20;
+      const spot = fbm(co * 3.1 + 1, si * 3.1 + lat * 4.2, 4431);
+      const facula = noise2(co * 57 + 4, si * 57 + lat * 43, 4437);
+      const limb = .44 + .56 * Math.pow(nz, .38);
+      const hot = gran > .61 ? (gran - .61) * 2.6 : 0, dark = spot < .29 ? (.29 - spot) * 2.8 : 0;
+      const bright = facula > .78 ? (facula - .78) * .55 : 0;
       const idx = (y * size + x) * 4;
-      data[idx] = clamp((rgb[0] * (.64 + gran * .50 + hot * .28)) * limb * (1 - dark * .42), 0, 255);
-      data[idx + 1] = clamp((rgb[1] * (.55 + gran * .55 + hot * .30)) * limb * (1 - dark * .46), 0, 255);
-      data[idx + 2] = clamp((rgb[2] * (.45 + gran * .55 + hot * .34)) * limb * (1 - dark * .40), 0, 255);
+      data[idx] = clamp((rgb[0] * (.58 + gran * .58 + hot * .30 + bright)) * limb * (1 - dark * .45), 0, 255);
+      data[idx + 1] = clamp((rgb[1] * (.48 + gran * .62 + hot * .32 + bright)) * limb * (1 - dark * .48), 0, 255);
+      data[idx + 2] = clamp((rgb[2] * (.38 + gran * .60 + hot * .36 + bright)) * limb * (1 - dark * .42), 0, 255);
       data[idx + 3] = 255 * clamp((1 - Math.sqrt(d)) * size * .5 + .5, 0, 1);
     }
     g.putImageData(out, 0, 0);

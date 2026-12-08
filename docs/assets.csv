@@ -7,13 +7,17 @@ Instrument sounds,Web Audio synthesis authored for this game,original,0
 Earth globe,https://www.nasa.gov/image-article/blue-marble-view-from-apollo-17/,NASA Johnson Space Center Apollo 17 crew AS17-148-22727 color adjusted,0
 Moon globe,https://science.nasa.gov/resource/lunar-near-side/,NASA GSFC Arizona State University LRO image color adjusted,0
 Star field,locally generated and bundled as deep-field.jpg,original,0
-"mercury-map.jpg venus-map.jpg mars-hd-map.jpg jupiter-hd-map.jpg saturn-hd-map.jpg uranus-map.jpg neptune-map.jpg",https://www.solarsystemscope.com/textures/,"Solar System Scope CC BY 4.0; 2048x1024 processed NASA-derived materials with enhanced colours and possible fictional gap filling. Not raw observation maps.",0
+"mercury-map.jpg venus-map.jpg mars-hd-map.jpg jupiter-hd-map.jpg saturn-hd-map.jpg uranus-map.jpg neptune-map.jpg pluto-map.jpg",https://www.solarsystemscope.com/textures/,"Solar System Scope CC BY 4.0; 2048x1024 materials, Jupiter 4096x2048; processed NASA-derived materials with enhanced colours and possible fictional gap filling. Pluto uses NASA New Horizons imagery. Not raw observation maps.",0
 assets/observations/*.webp,assets/celestial-media.json,"35 images retrieved from NASA Image and Video Library; per-file source/credit/licence/dimensions in manifest. NASA media guidelines or explicitly marked ESO CC BY 4.0; resized and WebP-encoded. Not MIT.",0
 
 refinement-sketch.png,drawn in this game during browser acceptance,original,0
 refinement-example.png,reference-conditioned Codex image generated from refinement-sketch,AI-generated game asset,local Codex plan usage
-earth-map.jpg,https://www.solarsystemscope.com/textures/,"Solar System Scope, 2k_earth_daymap.jpg. CC BY 4.0; credit Solar System Scope. https://www.solarsystemscope.com/textures/",0
-moon-map.jpg,https://science.nasa.gov/svs/cgi-moon-kit/,"NASA's Scientific Visualization Studio / Ernie Wright. Lunar Reconnaissance Orbiter Camera data from NASA/GSFC/Arizona State University. CGI Moon Kit, lroc_color_2k.jpg. JPEG-compressed. https://www.nasa.gov/nasa-brand-center/images-and-media/",0
+earth-map.jpg,https://www.solarsystemscope.com/textures/,"Solar System Scope, 4k_earth_daymap.jpg. CC BY 4.0; 4096x2048 NASA Blue Marble-derived day map. https://www.solarsystemscope.com/textures/",0
+earth-clouds-map.jpg,https://www.solarsystemscope.com/textures/,"Solar System Scope 4K cloud layer, 4096x2048. CC BY 4.0; separate transparent-cloud reconstruction.",0
+earth-clouds-baked.jpg,locally composited from earth-map.jpg and earth-clouds-map.jpg,"Screen-blended 4K Earth sphere material for the perspective WebGL path; source layers retain Solar System Scope CC BY 4.0.",0
+earth-night-map.jpg,https://www.solarsystemscope.com/textures/,"Solar System Scope 4K night-lights layer, 4096x2048. CC BY 4.0; city lights are composited evidence, not a single camera frame.",0
+earth-specular-map.jpg,https://www.solarsystemscope.com/textures/,"Solar System Scope 2K ocean specular mask, 2048x1024. CC BY 4.0; used only to modulate highlights.",0
+moon-map.jpg,https://science.nasa.gov/svs/cgi-moon-kit/,"NASA's Scientific Visualization Studio / Ernie Wright. Lunar Reconnaissance Orbiter Camera data from NASA/GSFC/Arizona State University. CGI Moon Kit, lroc_color_poles_4k.tif converted to JPEG, 4096x2048. https://www.nasa.gov/nasa-brand-center/images-and-media/",0
 mars-map.jpg,https://maps.jpl.nasa.gov/tmaps/mars.html,"Courtesy NASA/JPL-Caltech/USGS. Viking Mars global mosaic, mar0kuu2.jpg. JPL Image Use Policy https://www.jpl.nasa.gov/jpl-image-use-policy/",0
 jupiter-map.jpg,https://maps.jpl.nasa.gov/tmaps/jupiter.html,"Courtesy NASA/JPL-Caltech. Voyager images processed by David Seal, jup0vss1.jpg. Historical cloud-band mosaic. JPL Image Use Policy https://www.jpl.nasa.gov/jpl-image-use-policy/",0
 saturn-map.jpg,https://maps.jpl.nasa.gov/tmaps/saturn.html,"Courtesy NASA/JPL-Caltech. Saturn artwork by Don Davis, sat0fds1.jpg. The depicted storms are fictional. JPL Image Use Policy https://www.jpl.nasa.gov/jpl-image-use-policy/",0

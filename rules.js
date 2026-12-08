@@ -41,7 +41,7 @@ const legacyWaypoints = [
   sky('M81 星系群',11.6e6,148.888,69.065),sky('半人马座 A 星系群',12e6,201.365,-43.019),
   sky('室女座星系团',54e6,187.706,12.391)
 ];
-const physicsVersion = 8;
+const physicsVersion = 9;
 const legacyWaypointNames = legacyWaypoints.map(p => p.name);
 const radiusKm=p=>Math.hypot(p.x,p.y,p.z);
 
@@ -98,11 +98,10 @@ function solarSystem(now){
   return Object.entries(ecl).map(([name,[x,y,z]])=>({name,x:x*AU,y:(y*ce-z*se)*AU,z:(y*se+z*ce)*AU}));
 }
 // --- The expedition catalog ------------------------------------------------
-// The solar-system tour keeps the real bodies in heliocentric-radius order, then
-// appends the human-made probes that have left the planets, then the deep-sky
-// expedition in narrative order. Distances and sky directions are real; the tour
-// inside the solar system is still "nearest unvisited", while the deep sky is a
-// designed route that ends at the largest known star.
+// The waypoint list keeps the real bodies in heliocentric-radius order, then the
+// probes, then the deep-sky catalog. The tour itself is a designed outward
+// spiral: it dives sunward first, climbs back out through the solar system, then
+// keeps stepping outward until it ends at the largest known star.
 const legacyByName=new Map(legacyWaypoints.map(p=>[p.name,p]));
 const solarBodies=[...solarSystem(Date.now()),
   ...['小行星带','谷神星','灶神星','哈雷彗星','柯伊伯带','日球层顶','奥尔特云']
@@ -136,20 +135,18 @@ const probes=[
 ];
 // Positions use J2000 right ascension (degrees) and declination from SIMBAD,
 // NASA/IPAC and Wikipedia. Distances are light-travel values unless the object
-// sits inside the Milky Way. The chart groups the deep sky into seven real
-// distance shells; inside a shell it sweeps once by true sky angle, then steps
-// outward. That keeps the route a readable spiral instead of a set of chords
-// that criss-cross the map.
+// sits inside the Milky Way. The deep sky is sorted into doubling distance
+// rings: a ring is finished before the route steps outward, and inside a ring the
+// ship takes the nearest unvisited stop. That keeps the tour an outward spiral of
+// nearby stops instead of azimuth sweeps that cross the sky and come straight
+// back. The 134° seam stays as a chart guide, not as the ordering key.
 const deepSeamAngle=134*rad;
-const deepShells=[
-  {maxLY:25,label:'0–25 光年'},
-  {maxLY:2000,label:'25–2,000 光年'},
-  {maxLY:1e4,label:'2 千–1 万光年'},
-  {maxLY:2e5,label:'1 万–20 万光年'},
-  {maxLY:5e6,label:'20 万–500 万光年'},
-  {maxLY:1e8,label:'500 万–1 亿光年'},
-  {maxLY:Infinity,label:'1 亿光年–可观测宇宙'}
-];
+const deepShells=(()=>{
+  const shells=[];let from=0;
+  for(let maxLY=10;maxLY<1e12;maxLY*=2){shells.push({maxLY,label:`${from}–${maxLY} 光年`});from=maxLY;}
+  shells.push({maxLY:Infinity,label:`${from} 光年–可观测宇宙`});
+  return shells;
+})();
 const deep=[
   sky('比邻星',4.2465,217.429,-62.680),
   sky('南门二',4.365,219.902,-60.834),
@@ -223,44 +220,68 @@ const deep=[
   sky('史蒂文森 2-18',18900,279.760,-6.100)
 ];
 const v7Waypoints = ["太阳","水星","金星","月球","地球","火星","灶神星","小行星带","谷神星","木星","土星","天王星","海王星","哈雷彗星","冥王星","柯伊伯带","日球层顶","奥尔特云","帕克太阳探测器","贝皮科伦坡","嫦娥五号","天问一号","朱诺号","卡西尼号","罗塞塔号","隼鸟2号","新视野号","旅行者1号","旅行者2号","先驱者10号","先驱者11号","比邻星","南门二","巴纳德星","天狼星","织女星","螺旋星云","昴星团","参宿七","猎户座大星云","马头星云","参宿四","猫眼星云","海山二","船底座星云","蝴蝶星云","礁湖星云","创生柱","UY Scuti","环状星云","蟹状星云","银河系中心","人马座矮椭球星系","蜘蛛星云","小麦哲伦云","大麦哲伦云","WOH G64","银河系边缘","大犬座矮星系","狮子 I 矮星系","天龙座矮星系","NGC 6822","WLM","玉夫座矮星系","天炉座矮星系","M110","M32","仙女座星系","三角座星系","本星系群边缘","涡状星系","室女座星系团","黑眼星系","触须星系","草帽星系","南风车星系","半人马座 A","玉夫座星系","天炉座星系团","雪茄星系","波德星系","GN-z11","TON 618","后发座星系团","3C 273","大引力源","拉尼亚凯亚超星系团","车轮星系","斯蒂芬五重星系","英仙座星系团","J0529-4351","史蒂文森 2-18"];
+// The v8 storage order is frozen so 1.9.0 vessels migrate by station name even
+// though v9 reorders the deep catalog.
+const v8Waypoints = ["太阳","水星","金星","月球","地球","火星","灶神星","小行星带","谷神星","木星","土星","天王星","海王星","哈雷彗星","冥王星","柯伊伯带","日球层顶","奥尔特云","帕克太阳探测器","贝皮科伦坡","嫦娥五号","天问一号","朱诺号","卡西尼号","罗塞塔号","隼鸟2号","新视野号","旅行者1号","旅行者2号","先驱者10号","先驱者11号","比邻星","南门二","巴纳德星","波江座ε","天狼星","PDS 70","Gaia BH1","织女星","螺旋星云","TRAPPIST-1","飞马座51","昴星团","参宿七","猎户座大星云","马头星云","参宿四","巨蟹座55","猫眼星云","海山二","船底座星云","蝴蝶星云","礁湖星云","创生柱","UY Scuti","环状星云","PSR B1919+21","开普勒-90","天鹅座 X-1","蟹状星云","银河系中心","人马座矮椭球星系","蜘蛛星云","小麦哲伦云","大麦哲伦云","WOH G64","银河系边缘","大犬座矮星系","狮子 I 矮星系","天龙座矮星系","NGC 6822","WLM","玉夫座矮星系","天炉座矮星系","M110","M32","仙女座星系","三角座星系","本星系群边缘","涡状星系","室女座星系团","黑眼星系","触须星系","草帽星系","南风车星系","半人马座 A","玉夫座星系","天炉座星系团","雪茄星系","波德星系","GN-z11","TON 618","后发座星系团","3C 273","大引力源","拉尼亚凯亚超星系团","车轮星系","斯蒂芬五重星系","英仙座星系团","J0529-4351","史蒂文森 2-18"];
 const finalStar='史蒂文森 2-18';
-const skyAngle=p=>{
-  const r=Math.hypot(p.x,p.y,p.z)||1, tilt=23.4393*rad;
-  return Math.atan2((p.y*Math.cos(tilt)+p.z*Math.sin(tilt))/r,p.x/r);
-};
-const orderedDeep=(()=>{
+// Waypoint storage order is frozen: Stevenson stays last so saved indices keep
+// pointing at the same station. The tour order is computed separately below.
+function deepOrder(appendFinale){
   const buckets=deepShells.map(()=>[]), final=[];
   for(const p of deep){
-    if(p.name===finalStar){final.push(p);continue;}
+    if(appendFinale && p.name===finalStar){final.push(p);continue;}
     const ly=Math.hypot(p.x,p.y,p.z)/LY;
     let shell=deepShells.findIndex(entry=>ly<=entry.maxLY);
     if(shell<0)shell=deepShells.length-1;
     buckets[shell].push(p);
   }
-  const out=[];
+  // Inside a ring visit the nearest unvisited stop. Sweeping by azimuth instead
+  // looks tidy on paper but sends the ship across the sky to the far edge of a
+  // ring and straight back, which is exactly the back-and-forth the route must
+  // avoid.
+  const out=[];let cur=null;
   for(const bucket of buckets){
-    bucket.sort((a,b)=>skyAngle(a)-skyAngle(b));
-    let start=bucket.findIndex(p=>skyAngle(p)>=deepSeamAngle);
-    if(start<0)start=0;
-    out.push(...bucket.slice(start),...bucket.slice(0,start));
+    const left=bucket.slice();
+    while(left.length){
+      let pick=0,best=Infinity;
+      for(let k=0;k<left.length;k++){
+        const d=cur?Math.hypot(cur.x-left[k].x,cur.y-left[k].y,cur.z-left[k].z):Math.hypot(left[k].x,left[k].y,left[k].z);
+        if(d<best){best=d;pick=k;}
+      }
+      cur=left.splice(pick,1)[0];out.push(cur);
+    }
   }
-  // The largest known star is the designed finale: after the outer universe,
-  // the route returns to it on a dashed leg.
-  out.push(...final);
+  if(appendFinale){out.push(...final);return out;}
+  // The tour ends at the farthest catalogued object, never by flying back inward.
+  let far=0;
+  for(let k=1;k<out.length;k++)if(radiusKm(out[k])>radiusKm(out[far]))far=k;
+  if(far!==out.length-1)out.push(out.splice(far,1)[0]);
   return out;
-})();
+}
+const orderedDeep=deepOrder(true);
 const waypoints=[...solarBodies,...probes,...orderedDeep].map(point=>({...point,id:point.name}));
 const indexByName=new Map(waypoints.map((point,index)=>[point.name,index]));
-const sunIndex=indexByName.get('太阳');
 // The solar star chart ends at the Oort-cloud marker; the probes and the deep sky
 // are drawn on the expedition chart instead.
 const solarChartEnd=solarBodies.length-1;
-// The nearest-unvisited tour covers the Sun's bodies and the human probes. After
-// that the deep-sky route runs in catalog order.
 const solarTourEnd=solarBodies.length+probes.length-1;
-const firstDeepIndex=solarTourEnd+1;
 const lunarLegIndex = indexByName.get('月球');
 const startIndex = indexByName.get('地球');
+// One designed route, from Earth outward to the farthest catalogued object.
+// The solar half dives sunward (Moon, Chang'e, Venus, Parker, BepiColombo,
+// Mercury), then climbs back out through Mars and the belt, giving every planet
+// its probe on the way past. Everything after the Oort cloud follows the
+// deep-sky rings; Stevenson 2-18 is a mid-route highlight at its real distance.
+const solarTourNames=[
+  '地球','月球','嫦娥五号','金星','帕克太阳探测器','贝皮科伦坡','水星',
+  '隼鸟2号','火星','天问一号','灶神星','小行星带','谷神星','罗塞塔号',
+  '木星','朱诺号','土星','卡西尼号','天王星','海王星','哈雷彗星','冥王星','柯伊伯带',
+  '新视野号','日球层顶','先驱者11号','先驱者10号','旅行者2号','旅行者1号','奥尔特云'
+];
+const routeOrder=[
+  ...solarTourNames.map(name=>indexByName.get(name)),
+  ...deepOrder(false).map(point=>indexByName.get(point.name))
+];
 const defaultDesign={speed:21.6,efficiency:84,stability:91};
 const comparisonDesign=Object.freeze({speed:15,efficiency:90,stability:78});
 const pulseStepKmS=.010;
@@ -318,49 +339,27 @@ function buildLegs(stops) {
 }
 const legs=buildLegs(waypoints);
 function distanceKm(a,b){return Math.hypot(waypoints[a].x-waypoints[b].x,waypoints[a].y-waypoints[b].y,waypoints[a].z-waypoints[b].z);}
-function nearestIndex(from,visited,maxIndex=solarTourEnd){
-  let best=-1,bestD=Infinity;
-  for(let i=0;i<=maxIndex;i++){
-    // The Sun is a chart origin, not a landing target.
-    if(i===from||i===sunIndex||visited.has(i))continue;
-    const d=distanceKm(from,i);
-    if(d<bestD){bestD=d;best=i;}
-  }
-  return best;
-}
-// Inside the Sun's neighbourhood the ship always heads for the nearest body or
-// probe. Once that region is complete it follows the deep-sky catalog outward.
+// The ship flies the designed spiral. On each arrival it takes the next stop in
+// that order which has not been visited yet, so paused or migrated ships resume
+// on the same outward route instead of cutting back across it.
 function nextIndex(from,visited){
-  if(from<=solarTourEnd){
-    const near=nearestIndex(from,visited);
-    if(near>=0)return near;
-    return firstDeepIndex<waypoints.length?firstDeepIndex:null;
+  const pos=routeOrder.indexOf(from);
+  for(let k=1;k<=routeOrder.length;k++){
+    const i=routeOrder[(pos<0?k-1:pos+k)%routeOrder.length];
+    if(!visited.has(i))return i;
   }
-  for(let i=from+1;i<waypoints.length;i++)if(!visited.has(i))return i;
   return null;
 }
 function tourDistance(){
-  const visited=new Set([startIndex]);let cur=startIndex,total=0;
-  for(let n=1;n<waypoints.length;n++){
-    const next=nextIndex(cur,visited);
-    if(next==null)break;
-    total+=distanceKm(cur,next);visited.add(next);cur=next;
-  }
+  let total=0;
+  for(let k=1;k<routeOrder.length;k++)total+=distanceKm(routeOrder[k-1],routeOrder[k]);
   return total;
 }
 // Total is the reference expedition length, used for the HUD scale.
 const totalDistanceKm=tourDistance();
-// The chart uses this order for its route line; the flight itself asks nextIndex
-// at every arrival so paused or reordered ships stay consistent.
-const tourOrder=(()=>{
-  const visited=new Set([startIndex]),order=[startIndex];let cur=startIndex;
-  while(order.length<waypoints.length){
-    const next=nextIndex(cur,visited);
-    if(next==null)break;
-    visited.add(next);order.push(next);cur=next;
-  }
-  return order;
-})();
+// The chart draws this same order as its route line, so the planned spiral and
+// the flight never disagree.
+const tourOrder=routeOrder;
 const transfers=new Map();
 function activeLeg(s) {
   if(!s)return undefined;
@@ -483,7 +482,7 @@ function arrive(s) {
   s.index=leg.to;
   const arrived=waypoints[s.index].id;
   if(!s.visitedIds?.includes(arrived))s.visitedIds=[...(s.visitedIds||[]),arrived];
-  // Nearest unvisited in the Sun's neighbourhood, then the deep-sky catalog order.
+  // Resume the designed spiral at the next unvisited stop.
   const visited=new Set((s.visitedIds||[]).map(id=>indexByName.get(id)).filter(Number.isInteger));
   const next=nextIndex(s.index,visited);
   s.transferTo=next;
@@ -613,21 +612,22 @@ function advanceRealSeconds(s,seconds) {
   return s;
 }
 function migrateFlight(s) {
-  // A v7 ship belongs to the same 92 named stops; v8 only inserts deep-sky
-  // stations ahead of the finale. Map by station name, then preserve the leg's
-  // completion ratio instead of teleporting the vessel.
+  // v7 and v8 stored different waypoint orders. Map either by station name and
+  // preserve the leg's completion ratio instead of teleporting the vessel.
   if(!s)return null;
   if(s.physicsVersion===physicsVersion)return s;
-  if(s.physicsVersion!==7)return null;
-  const oldName=v7Waypoints[s.index];
+  const oldNames=s.physicsVersion===8?v8Waypoints:s.physicsVersion===7?v7Waypoints:null;
+  if(!oldNames)return null;
+  const oldName=oldNames[s.index];
   const index=indexByName.get(oldName);
   if(!Number.isInteger(index))return null;
-  const oldTo=Number.isInteger(s.transferTo)?v7Waypoints[s.transferTo]:null;
+  const oldTo=Number.isInteger(s.transferTo)?oldNames[s.transferTo]:null;
   const to=oldTo?indexByName.get(oldTo):null;
   const progress=Number.isFinite(s.progress)?s.progress:Number.isFinite(s.legTravelKm)&&Number.isFinite(s.legDistanceKm)&&s.legDistanceKm>0?s.legTravelKm/s.legDistanceKm:0;
   s.index=index;
   s.transferTo=Number.isInteger(to)?to:null;
   s.physicsVersion=physicsVersion;
+  s.totalDistanceKm=totalDistanceKm;s.totalDistance=totalDistanceKm;
   const leg=s.transferTo!=null?activeLeg(s):null;
   if(leg){
     s.legTravelKm=leg.distanceKm*Math.max(0,Math.min(1,progress));
@@ -679,5 +679,5 @@ function referenceRoute(){return [{fromTick:1,toTick:10000,action:{type:'boost'}
 function summarize(s){return {phase:s.phase,tick:s.tick,index:s.index,rank:s.rank,elapsed:s.elapsed,
   speed:s.speed,distanceKm:s.distanceKm,properElapsed:s.properElapsed,simElapsed:s.simElapsed,pulseCount:s.pulseCount};}
 
-globalThis.OrbitRules = { meta, C, AU, LY, G, physicsVersion, legacyWaypointNames, deepSeamAngle, deepShells, waypoints, solarChartEnd, solarTourEnd, lunarLegIndex, startIndex, comparisonDesign, pulseStepKmS, nominalAcceleration, flightReferences, speedCeilingKmS, cruiseSpeedKmS, pulseCeilingKmS, applyStoredPulseBonus, legs, totalDistanceKm, tourOrder, activeLeg, profileIndex, unboostedSpeedAtKm, setup, validateAction, recommendedTimeScale, estimatedArrivalSeconds, designPreview, advanceRealSeconds, migrateFlight, compareTravel, applyAction, isGameOver, viewFor, pilot, referenceRoute, summarize };
+globalThis.OrbitRules = { meta, C, AU, LY, G, physicsVersion, legacyWaypointNames, deepSeamAngle, deepShells, waypoints, solarChartEnd, solarTourEnd, lunarLegIndex, startIndex, routeOrder, comparisonDesign, pulseStepKmS, nominalAcceleration, flightReferences, speedCeilingKmS, cruiseSpeedKmS, pulseCeilingKmS, applyStoredPulseBonus, legs, totalDistanceKm, tourOrder, activeLeg, profileIndex, unboostedSpeedAtKm, setup, validateAction, recommendedTimeScale, estimatedArrivalSeconds, designPreview, advanceRealSeconds, migrateFlight, compareTravel, applyAction, isGameOver, viewFor, pilot, referenceRoute, summarize };
 })();

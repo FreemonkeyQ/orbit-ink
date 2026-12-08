@@ -6,6 +6,48 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-08
+
+### Added
+
+- **The grand tour leaves a flame trail.** The tour ship's chart badge now
+  paints a warm, tapering exhaust ribbon over the part of the current leg it has
+  already covered, with a small flickering head that turns static under
+  reduced-motion. Regular fleet badges are unchanged.
+
+### Changed
+
+- **Whole-catalog visual pass.** Every solar-system body now uses directional
+  per-pixel lighting, relief perturbation, limb darkening, and material-specific
+  highlights instead of a flat dark overlay. Earth gains 4K day, cloud, night and
+  ocean-specular layers; the Moon and Jupiter use 4K maps, Pluto uses a New
+  Horizons-derived map, and the 19 map-less moons receive stronger ice, fracture,
+  haze and crater relief. The perspective WebGL path now loads 4K Earth (clouds
+  baked for the single-texture shader), 4K Moon, 4K Jupiter and 2K maps for every
+  remaining planet, with a denser globe mesh. Focused solar planets and the Moon
+  now use this perspective WebGL path instead of the flat 2.5D illustration,
+  keeping the 4K materials at roughly 13–16 ms per frame on desktop and mobile.
+  All 31 exoplanet entries replace hard palette steps with
+  continuous atmospheric bands, clouds, rim light and soft terminators. All 70
+  deep-sky targets share dust lanes, star halos, a background star field, richer
+  star/cluster colours, and photon-ring/pulsar-ring treatments. The celestial
+  regression now renders every solar key, including the Sun and all moons.
+- **The grand tour is now a designed outward spiral.** The solar half dives
+  sunward from Earth through the Moon, Venus, Parker, BepiColombo and Mercury,
+  then climbs back out past Mars, the belt, the giants and the escaping probes,
+  with the outer spacecraft ordered 130 → 143 → 145 → 175 AU. Halley's comet
+  stays in its own 30–45 AU band instead of pulling the route roughly 200 AU back
+  inward after Voyager 1. The deep sky is sorted into doubling distance rings
+  (10, 20, 40 … light-years); inside a ring the ship visits the nearest
+  unvisited stop instead of sweeping the sky to the far edge and back. The tour
+  ends at GN-z11, the farthest catalogued object; Stephenson 2-18 returns to its
+  real 18,900-light-year ring and is visited between the Milky Way nebulae and
+  the galactic centre, so the route never flies back inward. `tourOrder` is now
+  exactly the route the ship flies, and the full tour is about 7% shorter
+  (61.0 → 57.0 billion light-years). Waypoint and tour counts are unchanged at
+  101 and 100. `physicsVersion` is now 9: v8 ships map by station name and keep
+  their in-flight progress; v7 ships keep migrating the same way.
+
 ## [1.9.0] - 2026-12-08
 
 ### Added

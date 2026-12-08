@@ -96,7 +96,7 @@ try{
  const migratedPort=String(chunk).match(/localhost:(\d+)/)[1];
  const res=await fetch('http://127.0.0.1:'+migratedPort+'/api/fleet/world');assert.equal(res.status,200);
  const {world}=await res.json();const vessel=world.pilots.find(p=>p.id==='migration-vessel');
- assert.ok(vessel,'v7 vessel retained');assert.equal(vessel.phase,'paused');assert.equal(world.physicsVersion,8);
+ assert.ok(vessel,'v7 vessel retained');assert.equal(vessel.phase,'paused');assert.equal(world.physicsVersion,9);
  assert.equal(rules.waypoints[vessel.index].name,'巴纳德星');assert.equal(rules.waypoints[vessel.transferTo].name,'天狼星');
  assert.equal(vessel.progress,.5);assert.equal(vessel.pulseBonusKmS,.4);
 }finally{migratedServer.kill('SIGTERM');await migratedStop;}

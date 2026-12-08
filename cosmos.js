@@ -90,7 +90,7 @@
     ['海山二','Eta Carinae','高光度蓝变星','#f3a06b','海山二位于船底座星云，1843 年的大爆发抛出了双极的侏儒星云；它可能是一对相互绕行的巨星。',{kind:'star',shape:'supergiant',radiusKm:1.4e8,display:9,region:'银河系'}],
     ['UY Scuti','UY Scuti','红超巨星','#ec8a62','盾牌座 UY 距地球约 5,100 光年，半径约 1,700 倍太阳半径，曾长期被视为已知最大恒星。',{kind:'star',shape:'supergiant',radiusKm:1.19e9,display:11,region:'银河系'}],
     ['WOH G64','WOH G64','红特超巨星','#e57b5e','WOH G64 位于大麦哲伦云，距地球约 16.3 万光年，半径约 1,540 倍太阳半径，被厚重的尘埃包层包围。',{kind:'star',shape:'supergiant',radiusKm:1.07e9,display:11,region:'大麦哲伦云'}],
-    ['史蒂文森 2-18','Stephenson 2-18','红特超巨星','#f08f6a','远征终点。它距地球约 18,900 光年。早期估算半径约 2,150 倍太阳半径，2026 年的新观测把候选值下修到约 1,840 倍；无论采用哪组数据，它都位于已知最大恒星之列。若放在太阳位置，边缘会逼近土星轨道。',{kind:'star',shape:'supergiant',radiusKm:1.5e9,display:12,region:'银河系'}]
+    ['史蒂文森 2-18','Stephenson 2-18','红特超巨星','#f08f6a','远征途中的红特超巨星，距地球约 18,900 光年。早期估算半径约 2,150 倍太阳半径，2026 年的新观测把候选值下修到约 1,840 倍；无论采用哪组数据，它都位于已知最大恒星之列。若放在太阳位置，边缘会逼近土星轨道。',{kind:'star',shape:'supergiant',radiusKm:1.5e9,display:12,region:'银河系'}]
   ];
   const nebulaRecords=[
     ['马头星云','Horsehead Nebula','暗星云','#b9786c','猎户座的马头星云是一团被年轻恒星紫外线雕刻的冷暗尘埃云，在 IC 434 的红色背景前呈现马头剪影。',{kind:'nebula',shape:'horsehead',radiusKm:3.31e13,display:7,region:'银河系'}],
@@ -644,7 +644,7 @@
   function body(c,index,x,y,r,t=0,hd=false,options) {
     if(index===sunArt){window.SolarBodies.draw(c,'sun',x,y,r,0,t,options);return;}
     const key=PLANET_KEYS[index];
-    if(key&&t>0&&window.SolarBodies){window.SolarBodies.draw(c,key,x,y,r,0,t,options);return;}
+    if(key&&window.SolarBodies){window.SolarBodies.draw(c,key,x,y,r,0,t,hd?{...options,hd:true}:options);return;}
     // The image plate has transparent margins so ring systems and edge light fit inside.
     if(index===0){
       const g=c.createRadialGradient(x,y,r*.96,x,y,r*1.13);
@@ -1743,8 +1743,8 @@
       s.backend='Canvas 2.5D';
       window.ExpeditionMap.draw(c,s,t,field,planBadges,drawBadges,starField,updateDrift);return;
     }
-    // Every body view uses the same flat illustration layer as the chart, so
-    // nebulae, galaxies, planets, rings and moons never switch to a globe.
+    // Deep targets keep their dedicated reconstruction layer. Solar planets and
+    // the Moon use the perspective WebGL globe so 4K materials stay sharp.
     if(s.mode==='body'){
       s.deepHits=[];s.deepLabels=[];
       const target=deepTarget(s),name=target?.name;
@@ -1770,11 +1770,13 @@
         field(c,s.w,s.h,t,0,0);
         window.DeepView.draw(c,s,t);return;
       }
-      s.backend='Canvas 2.5D';s.threeD=false;
-      field(c,s.w,s.h,t,s.yaw*s.w*.26,s.pitch*s.h*.20);
-      const {objects,labels}=stageBodies(s);
-      for(const o of objects){const q=project(s,o.p);body(c,o.id,q.x,q.y,o.r*q.f,t);}
-      labelBodies(c,s,labels);scaleBar(c,s);return;
+      if(!s.threeD||!Object.hasOwn(PLANET_KEYS,target?.artId)){
+        s.backend='Canvas 2.5D';s.threeD=false;
+        field(c,s.w,s.h,t,s.yaw*s.w*.26,s.pitch*s.h*.20);
+        const {objects,labels}=stageBodies(s);
+        for(const o of objects){const q=project(s,o.p);body(c,o.id,q.x,q.y,o.r*q.f,t,!!PLANET_KEYS[o.id]);}
+        labelBodies(c,s,labels);scaleBar(c,s);window.CelestialUI?.update(s);return;
+      }
     }
     if(!s.threeD){film(c,s,t);return;}
     const w=s.w,h=s.h;
@@ -1798,8 +1800,8 @@
       const q=project(s,o.p),r=o.r*q.f;
       if(q.front&&r>.5&&r<Math.max(w,h)*4)window.SolarBodies.drawCorona(c,q.x,q.y,r,t);
     }
-    if(window.Universe3D)s.backend=window.Universe3D.draw(c,s,objects,(ctx,i,x,y,r)=>body(ctx,i,x,y,r,t));
-    else for(const o of objects){const q=project(s,o.p);if(o.ship)window.Hangar.draw(c,o.ship,q.x,q.y,o.r*2*q.f,-.28);else body(c,o.id,q.x,q.y,q.f*o.r,t);}
+    if(window.Universe3D)s.backend=window.Universe3D.draw(c,s,objects,(ctx,i,x,y,r)=>body(ctx,i,x,y,r,t,s.mode==='body'&&!!PLANET_KEYS[i]));
+    else for(const o of objects){const q=project(s,o.p);if(o.ship)window.Hangar.draw(c,o.ship,q.x,q.y,o.r*2*q.f,-.28);else body(c,o.id,q.x,q.y,q.f*o.r,t,s.mode==='body'&&!!PLANET_KEYS[o.id]);}
     labelBodies(c,s,labels);shipTag(c,s,lead);drawBadges(c,s,cards,true);scaleBar(c,s);
   }
   function render(canvas,state={}){

@@ -19,12 +19,22 @@ function context(canvas){
 }
 function canvas(){const c={width:1000,height:700};const g=context(c);c.getContext=()=>g;return c;}
 class Image {set src(value){this.url=value;}}
-const sandbox={Image,document:{createElement:canvas},console,performance:{now:()=>0},window:null};
+const sandbox={Image,URL,document:{createElement:canvas,baseURI:'http://localhost/'},console,performance:{now:()=>0},window:null};
 sandbox.window=sandbox;sandbox.matchMedia=()=>({matches:false});sandbox.OrbitRules=logic;
 vm.createContext(sandbox);
-for(const name of ['deep-data.js','cosmos.js','deep-system.js','deep-view.js'])vm.runInContext(read(name),sandbox,{filename:name});
+for(const name of ['deep-data.js','cosmos.js','deep-system.js','deep-view.js','solar-bodies.js'])vm.runInContext(read(name),sandbox,{filename:name});
 const route=sandbox.Cosmos.route,data=sandbox.DeepData;
 assert.equal(route.length,101);assert.equal(logic.tourOrder.length,100);assert.ok(route.every(Boolean));
+assert.equal(logic.routeOrder.length,100);assert.equal(new Set(logic.routeOrder).size,100);
+assert.ok(logic.routeOrder.every(i=>Number.isInteger(i)&&logic.waypoints[i]));
+assert.ok(!logic.routeOrder.includes(logic.waypoints.findIndex(p=>p.name==='太阳')),'the Sun is an origin, not a tour stop');
+assert.equal(logic.waypoints[logic.routeOrder[0]].name,'地球');assert.equal(logic.waypoints[logic.routeOrder[1]].name,'月球');
+assert.equal(logic.waypoints[logic.routeOrder.at(-1)].name,'GN-z11');
+const radius=i=>Math.hypot(logic.waypoints[i].x,logic.waypoints[i].y,logic.waypoints[i].z);
+const farthest=logic.routeOrder.reduce((a,i)=>radius(i)>radius(a)?i:a,logic.routeOrder[0]);
+assert.equal(farthest,logic.routeOrder.at(-1),'tour ends at the farthest catalogued object');
+assert.ok(logic.routeOrder.some(i=>logic.waypoints[i].name==='史蒂文森 2-18'),'Stevenson is still visited');
+assert.equal(logic.waypoints[logic.solarTourEnd+1].name,'比邻星');
 const deep=route.slice(logic.solarTourEnd+1);
 assert.equal(deep.length,70);
 for(const record of deep){
@@ -75,6 +85,13 @@ for(const [name,sys] of Object.entries(data.systems)){
 s.body=route.findIndex(r=>r.name==='TRAPPIST-1');s.deepSelection=3;sandbox.DeepSystem.draw(ctxt,s,1);assert.equal(depth,0);assert.ok(draws>0);
 const diameter=ctxt.lastImage[2];s.deepZoom=1.5;sandbox.DeepSystem.draw(ctxt,s,1);assert.ok(ctxt.lastImage[2]>diameter,'selected planet zoom changes pixels');s.deepZoom=1;
 assert.ok(sandbox.DeepSystem.info(s).cachePixels<=8*1024*1024);
+for(const key of ['sun',...Object.keys(sandbox.SolarBodies.config)]){
+  const c=canvas();
+  sandbox.SolarBodies.draw(c.getContext('2d'),key,500,350,24,0,1);
+  assert.equal(depth,0,key+' solar Canvas state');
+}
+assert.equal(JSON.stringify(sandbox.SolarBodies.mapInfo('earth').layers),JSON.stringify(['clouds','night','specular']));
+assert.ok(sandbox.SolarBodies.mapInfo('pluto').credit.includes('New Horizons'));
 sandbox.fetch=async()=>({ok:true,json:async()=>JSON.parse(read('assets/celestial-media.json'))});
 sandbox.document.getElementById=()=>null;
 vm.runInContext(read('celestial-ui.js'),sandbox,{filename:'celestial-ui.js'});
@@ -85,6 +102,9 @@ assert.ok(!sandbox.CelestialUI.content({name:'<script>alert(1)</script>',fact:'<
 s.deepObject={name:'M87',kind:'galaxy',fact:'椭圆星系',structure:data.structures.M87};s.deepSelection=null;sandbox.DeepView.draw(ctxt,s,1);assert.ok(s.deepHits.some(hit=>hit.member.name==='M87*'));
 const old=logic.setup({tick:0},['old']);Object.assign(old,{physicsVersion:7,index:33,transferTo:34,progress:.5,legTravelKm:100,legDistanceKm:200,visitedIds:['比邻星'],pulseBonusKmS:.4});
 const migrated=logic.migrateFlight(old);assert.equal(logic.waypoints[migrated.index].name,'巴纳德星');assert.equal(logic.waypoints[migrated.transferTo].name,'天狼星');assert.equal(migrated.progress,.5);assert.equal(migrated.pulseBonusKmS,.4);
+const v8=logic.setup({tick:0},['v8']);
+Object.assign(v8,{physicsVersion:8,index:33,transferTo:34,legTravelKm:1,legDistanceKm:4,progress:.25,visitedIds:['比邻星']});
+const kept=logic.migrateFlight(v8);assert.equal(kept.physicsVersion,logic.physicsVersion);assert.equal(logic.waypoints[kept.index].name,'巴纳德星');assert.equal(logic.waypoints[kept.transferTo].name,'波江座ε');assert.equal(kept.progress,.25);assert.ok(kept.totalDistanceKm>0);
 const manifest=JSON.parse(read('assets/celestial-media.json'));assert.ok(Object.keys(manifest).length>=20);
 const hashes=new Set();let bytes=0;
 function webpDimensions(buf){
@@ -103,5 +123,12 @@ for(const [name,img] of Object.entries(manifest)){
   const hash=createHash('sha256').update(buffer).digest('hex');assert.ok(!hashes.has(hash),name+' distinct image');hashes.add(hash);
 }
 function jpegDimensions(buf){assert.equal(buf.readUInt16BE(0),0xffd8);let offset=2;while(offset+9<buf.length){if(buf[offset]!==0xff){offset++;continue;}const marker=buf[offset+1];if([0xc0,0xc1,0xc2].includes(marker))return [buf.readUInt16BE(offset+7),buf.readUInt16BE(offset+5)];const length=buf.readUInt16BE(offset+2);offset+=length+2;}throw Error('JPEG dimensions missing');}
-for(const file of ['mercury-map.jpg','venus-map.jpg','mars-hd-map.jpg','jupiter-hd-map.jpg','saturn-hd-map.jpg','uranus-map.jpg','neptune-map.jpg','earth-map.jpg','moon-map.jpg'])assert.deepEqual(jpegDimensions(readFileSync(path.join(root,'assets',file))),[2048,1024],file+' 2K material');
+const materialSizes={
+  'mercury-map.jpg':[2048,1024],'venus-map.jpg':[2048,1024],'mars-hd-map.jpg':[2048,1024],
+  'jupiter-hd-map.jpg':[4096,2048],'saturn-hd-map.jpg':[2048,1024],'uranus-map.jpg':[2048,1024],
+  'neptune-map.jpg':[2048,1024],'earth-map.jpg':[4096,2048],'moon-map.jpg':[4096,2048],
+  'pluto-map.jpg':[2048,1024],'earth-clouds-map.jpg':[4096,2048],'earth-clouds-baked.jpg':[4096,2048],'earth-night-map.jpg':[4096,2048],
+  'earth-specular-map.jpg':[2048,1024]
+};
+for(const [file,size] of Object.entries(materialSizes))assert.deepEqual(jpegDimensions(readFileSync(path.join(root,'assets',file))),size,file+' material');
 console.log(`OK: ${deep.length} dossiers, ${Object.keys(data.systems).length} systems, ${models.size} 3D model families, ${Object.keys(manifest).length} licensed images (${(bytes/1048576).toFixed(2)} MB), nested M87*, v7 migration, bounded rendering.`);

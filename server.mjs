@@ -127,7 +127,7 @@ try {
   for (const item of stored.pilots) {
     if (!item.id || ((!item.ownerId||item.ownerId===item.id)&&!item.digest) || !item.state || !item.ship) throw new Error('舰队存档不完整');
     if(item.state.physicsVersion>rules.physicsVersion)throw new Error('舰队存档需要更新版本的飞行引擎');
-    if (stored.version===1 || ![7,rules.physicsVersion].includes(item.state.physicsVersion)) {
+    if (stored.version===1 || ![7,8,rules.physicsVersion].includes(item.state.physicsVersion)) {
       // Earlier arcade distances had no units. Preserve identity, geometry and an explicitly versioned archive.
       item.legacyFlight={version:1,bestScore:item.bestScore,lastFlight:item.lastFlight,phase:item.phase,
         index:item.state.index,elapsed:item.state.elapsed};

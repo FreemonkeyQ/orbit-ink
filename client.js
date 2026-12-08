@@ -328,7 +328,7 @@ function hud(){
  if(tour.active){journeyHud();return;}
  $('journey-progress').hidden=true;$('journey-caption').hidden=true;
  $('start').hidden=false;if($('start').disabled)$('start').disabled=false;
- const journeyButton=$('journey');if(journeyButton){journeyButton.querySelector('span').textContent='全程巡游';journeyButton.setAttribute('aria-pressed','false');journeyButton.setAttribute('aria-label','全程巡游');journeyButton.title='从地球自动巡游到史蒂文森 2-18';}
+ const journeyButton=$('journey');if(journeyButton){journeyButton.querySelector('span').textContent='全程巡游';journeyButton.setAttribute('aria-pressed','false');journeyButton.setAttribute('aria-label','全程巡游');journeyButton.title='从地球自动巡游到可观测宇宙边缘';}
  if(lastSector!==state.index)updateSector();
  const flying=active&&!state.result;
  const pilots=roster();
@@ -392,7 +392,7 @@ function hud(){
 function tourPilot(index,transferTo,progress){
  const leg=transferTo!=null?L.activeLeg({index,transferTo}):null;
  const distance=leg?.distanceKm||0;
- return {id:tour.id,ownerId:'tour-owner',name:'巡游号',ship,phase:'playing',online:true,rank:1,
+ return {id:tour.id,ownerId:'tour-owner',name:'巡游号',ship,phase:'playing',online:true,rank:1,tour:true,
   index,transferTo,progress,legTravelKm:distance*progress,remainingKm:distance*(1-progress),
   speed:progress>0&&progress<1?12:0,cruiseSpeedKmS:12,boost:.35,drivePhase:'thrust',
   simElapsed:tour.elapsed,elapsed:tour.elapsed,visitedIds:[]};

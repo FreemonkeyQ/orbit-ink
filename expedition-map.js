@@ -12,6 +12,7 @@
   const tilt = 23.4393 * Math.PI / 180;
   const cosTilt = Math.cos(tilt), sinTilt = Math.sin(tilt);
   const radiusKm = p => Math.hypot(p.x, p.y, p.z);
+  const hash = text => [...String(text)].reduce((h, ch) => (h * 31 + ch.codePointAt(0)) | 0, 7);
 
   const BODY_KEYS = {'太阳':'sun','水星':'mercury','金星':'venus','地球':'earth','月球':'moon','火星':'mars','木星':'jupiter','土星':'saturn','天王星':'uranus','海王星':'neptune','冥王星':'pluto'};
   const EARTH_MOONS = [{name:'月球', key:'moon', orbit:2.4, size:1737.4/6371, color:'#c9c3b5', period:60, phase:1.1}];
@@ -58,7 +59,7 @@
     const top = short ? 84 : Math.min(112, h * .16);
     const bottom = h - (short ? 116 : Math.min(142, h * .19));
     const cx = w * .50, cy = (top + bottom) / 2;
-    const maxR = Math.max(40, Math.min(w * .44, (bottom - top) * .50));
+    const maxR = Math.max(40, Math.min(w * .44, (bottom - top) * .50 - 16));
     const wp = waypoints(), rt = route();
     const LY = orbit().LY, AU = orbit().AU, solarEnd = orbit().solarTourEnd ?? -1;
     // Continuous compressed distance: a logarithmic radius with extra room for
@@ -66,7 +67,7 @@
     // without the 1e-4 AU to 1e10 ly span becoming unreadable.
     const dMin = .01 * AU, solarEdge = 2000 * AU;
     const dMax = Math.max(solarEdge * 10, ...wp.map(radiusKm)) * 1.05;
-    const R0 = maxR * .02, Rs = maxR * .33, R1 = maxR * .98;
+    const R0 = maxR * .02, Rs = maxR * .33, R1 = maxR * .972;
     const kSolar = Math.log10(solarEdge / dMin) || 1, kDeep = Math.log10(dMax / solarEdge) || 1;
     const at = km => km <= solarEdge
       ? R0 + (Rs - R0) * clamp(Math.log10(Math.max(km, dMin) / dMin) / kSolar, 0, 1)
@@ -84,7 +85,9 @@
       const len = Math.hypot(ux, uy) || 1;
       // A few real objects share almost the same sky direction. A tiny angular
       // offset separates their icons before the spacing relaxation runs.
-      const jitter = i > solarEnd ? ((((i * 37) % 13) - 6) / 6) * .055 : 0;
+      // A stable name hash keeps the separation jitter tied to the object, not
+      // to its slot in the catalog, so reordering the tour never moves the chart.
+      const jitter = i > solarEnd ? ((((hash(p.name) % 13) + 13) % 13) - 6) / 6 * .045 : 0;
       const ang = Math.atan2(uy / len, ux / len) + jitter;
       const rad = i === 0 ? 0 : at(km);
       return {i, x:cx + Math.cos(ang) * rad, y:cy + Math.sin(ang) * rad, ang, r:rad, km, kind:rt[i]?.kind, display:rt[i]?.display || 6};
@@ -242,7 +245,6 @@
     const b = route()[p.index ?? p.i];
     if (!b) return 9;
     if (b.name === '太阳') return 0;
-    if (b.name === '史蒂文森 2-18') return 1;
     if (['地球','木星','土星','月球','火星','金星','水星','天王星','海王星','冥王星'].includes(b.name)) return 2;
     if (MAJOR.has(b.name)) return 2;
     if (b.kind === 'galaxy' || b.kind === 'nebula' || b.kind === 'quasar' || b.kind === 'blackhole') return 3;
@@ -260,7 +262,7 @@
     return base * clamp(Math.sqrt(m.zoom), 1, 3.2);
   }
   function fleetPoints(m, s) {
-    const rt = route(), l = m.layout;
+    const l = m.layout;
     return s.members.map(member => {
       const p = member.pilot, leg = window.OrbitRules.activeLeg(p);
       const t = leg ? clamp(p.legTravelKm == null ? p.progress || 0 : p.legTravelKm / leg.distanceKm, 0, 1) : 0;
@@ -269,6 +271,38 @@
       const ax = screen(m, a), bx = screen(m, b);
       return {member, pin:{x:ax.x + (bx.x - ax.x) * t, y:ax.y + (bx.y - ax.y) * t, front:true}, angle:Math.atan2(bx.y - ax.y, bx.x - ax.x)};
     });
+  }
+  // A warm exhaust ribbon behind the grand-tour ship. The travelled part of the
+  // current leg stays lit, so the chart shows where the tour has just come from
+  // instead of only where it is.
+  function tourTrail(c, m, items, t, reduced) {
+    const l = m.layout;
+    if (!l) return;
+    const item = items.find(entry => entry.member?.pilot?.tour);
+    if (!item?.pin?.front) return;
+    const p = item.member.pilot;
+    const leg = window.OrbitRules?.activeLeg?.(p);
+    const a = leg && screen(m, l.base[leg.from]);
+    if (!a) return;
+    const dx = item.pin.x - a.x, dy = item.pin.y - a.y, len = Math.hypot(dx, dy);
+    if (len < 7) return;
+    const steps = 9, flick = reduced ? 1 : .92 + .08 * Math.sin(t * 16);
+    c.save(); c.lineCap = 'round'; c.globalCompositeOperation = 'lighter';
+    for (const [width, r, g, b, alpha] of [[9, 247, 104, 46, .12], [4.2, 255, 151, 58, .34], [1.6, 255, 238, 190, .86]]) {
+      for (let k = 0; k < steps; k++) {
+        const t0 = k / steps, t1 = (k + 1) / steps, grow = .5 + .5 * t1;
+        c.strokeStyle = `rgba(${r},${g},${b},${(alpha * Math.pow(t1, .8) * flick).toFixed(3)})`;
+        c.lineWidth = width * grow;
+        c.beginPath();
+        c.moveTo(a.x + dx * t0, a.y + dy * t0);
+        c.lineTo(a.x + dx * t1, a.y + dy * t1);
+        c.stroke();
+      }
+    }
+    const head = c.createRadialGradient(item.pin.x, item.pin.y, 0, item.pin.x, item.pin.y, 9 * flick);
+    head.addColorStop(0, 'rgba(255,242,205,.62)'); head.addColorStop(1, 'rgba(255,150,60,0)');
+    c.fillStyle = head; c.beginPath(); c.arc(item.pin.x, item.pin.y, 9 * flick, 0, tau); c.fill();
+    c.restore();
   }
   function draw(c, s, t, field, planBadges, drawBadges, starField, updateDrift) {
     const m = s.expedition;
@@ -335,8 +369,6 @@
     if (!focused && draw && sunArt != null) draw(c, sunArt, center.x, center.y, bodyRadius(rt[sunIndex], m), t);
     const tour = orbit().tourOrder || [];
     const deep = tour.filter(i => i > (l.solarEnd ?? -1));
-    const finalName = '史蒂文森 2-18';
-    const finalPoint = deep.map(i => l.base[i]).find(p => rt[p.i]?.name === finalName);
     if (deep.length && !focused) {
       c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
       // Spiral track through the deep-sky stops: each hop runs along an arc at
@@ -345,7 +377,7 @@
       c.setLineDash([2, 5]); c.strokeStyle = 'rgba(164,214,214,.20)'; c.lineWidth = .8;
       c.beginPath();
       let started = false;
-      for (let k = 0; k < deep.length - 2; k++) {
+      for (let k = 0; k < deep.length - 1; k++) {
         const a = l.base[deep[k]], b = l.base[deep[k + 1]];
         if (!a || !b) continue;
         const rMean = (a.r + b.r) / 2;
@@ -361,23 +393,12 @@
       }
       c.stroke();
       c.setLineDash([]);
-      // The designed finale is a dashed homecoming leg, drawn on its own so the
-      // solid distance rings never have to cross it.
-      const last = deep.length > 1 ? l.base[deep[deep.length - 2]] : null;
-      if (finalPoint && last) {
-        const qa = screen(m, last), qb = screen(m, finalPoint);
-        c.setLineDash([4, 5]); c.strokeStyle = 'rgba(255,178,122,.88)'; c.lineWidth = 1.35;
-        c.beginPath(); c.moveTo(qa.x, qa.y); c.lineTo(qb.x, qb.y); c.stroke();
-        c.setLineDash([]);
-        labelText(c, '返航', (qa.x + qb.x) / 2 + 4, (qa.y + qb.y) / 2, '9px system-ui', 'rgba(255,190,140,.92)');
-      }
       if (pilot) {
         const leg = window.OrbitRules.activeLeg(pilot);
         const a = leg && l.base[leg.from], b = leg && l.base[leg.to];
         if (a && b && (leg.from > (l.solarEnd ?? -1) || leg.to > (l.solarEnd ?? -1))) {
           const qa = screen(m, a), qb = screen(m, b);
           c.save(); c.strokeStyle = 'rgba(255,190,120,.96)'; c.lineWidth = 1.8;
-          if (rt[leg.to]?.name === finalName) c.setLineDash([4, 4]);
           c.beginPath(); c.moveTo(qa.x, qa.y); c.lineTo(qb.x, qb.y); c.stroke();
           c.restore();
         }
@@ -458,6 +479,8 @@
       occupied.push({x:x - 6, y:y - 10, w:tw + 12, h:20});
     }
     // Deep labels, prioritised so the chart stays readable.
+    const fleetItems = planBadges ? fleetPoints(m, s) : [];
+    tourTrail(c, m, fleetItems, t, s.reduced);
     const labels = points.filter(p => p.index > (l.solarEnd ?? -1) || solarDetail).sort((a, b) => priority(a) - priority(b));
     for (const p of labels) {
       if (p.focused) continue;
@@ -469,6 +492,8 @@
       const width = Math.ceil(c.measureText(p.name).width) + 2, height = pr <= 2 ? 17 : 15;
       let box = place(width, height, p, p.r + 7, occupied, m);
       if (!box) continue;
+      // Keep the label inside the viewport even when its anchor sits on the edge.
+      box = {...box, x:clamp(box.x, 6, s.w - box.w - 6), y:clamp(box.y, 4, s.h - box.h - 4)};
       const free = b => !occupied.some(r => intersects(r, b));
       if (!free(box)) {
         if (pr > 2) continue;
@@ -485,11 +510,11 @@
       hit(s, box.x - 2, box.y - 1, box.w + 4, box.h + 2, {indices:[p.index]});
     }
     if (planBadges && drawBadges) {
-      drawBadges(c, s, planBadges(c, s, fleetPoints(m, s), occupied)); m.fleet = s.shown;
+      drawBadges(c, s, planBadges(c, s, fleetItems, occupied)); m.fleet = s.shown;
     }
     if (!focused) {
       labelText(c, '统一航图 · 距离环螺旋', 15, s.h - 104, '10px ui-monospace,monospace', 'rgba(190,211,220,.68)');
-      labelText(c, '太阳系与深空共用同一张俯视航图 · 虚线为返航', 15, s.h - 89, '10px system-ui', 'rgba(160,184,196,.58)');
+      labelText(c, '太阳系与深空共用同一张俯视航图 · 虚线为航线', 15, s.h - 89, '10px system-ui', 'rgba(160,184,196,.58)');
     }
   }
   window.ExpeditionMap = {create, draw, reset, zoomAt, pan, focus};

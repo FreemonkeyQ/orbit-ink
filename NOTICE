@@ -33,8 +33,13 @@ They are **not** MIT licensed. Retain this attribution if you reuse them.
 | --- | --- | --- |
 | `assets/earth.jpg` | NASA Johnson Space Center, Apollo 17 crew, AS17-148-22727. Colour adjusted. | NASA media usage guidelines |
 | `assets/moon.jpg` | NASA GSFC / Arizona State University, Lunar Reconnaissance Orbiter. Colour adjusted. | NASA media usage guidelines |
-| `assets/earth-map.jpg` | Solar System Scope, `2k_earth_daymap.jpg`. JPEG-compressed. | [CC BY 4.0](https://www.solarsystemscope.com/textures/) |
-| `assets/moon-map.jpg` | NASA's Scientific Visualization Studio / Ernie Wright. CGI Moon Kit, `lroc_color_2k.jpg`, from LROC data by NASA/GSFC/Arizona State University. JPEG-compressed. | NASA media usage guidelines |
+| `assets/earth-map.jpg` | Solar System Scope, 4K Earth day map derived from NASA Blue Marble. JPEG-compressed, 4096×2048. | [CC BY 4.0](https://www.solarsystemscope.com/textures/) |
+| `assets/earth-clouds-map.jpg` | Solar System Scope 4K cloud layer. | [CC BY 4.0](https://www.solarsystemscope.com/textures/) |
+| `assets/earth-clouds-baked.jpg` | Locally screen-composited from `earth-map.jpg` and `earth-clouds-map.jpg` for the perspective WebGL sphere. | [CC BY 4.0](https://www.solarsystemscope.com/textures/) |
+| `assets/earth-night-map.jpg` | Solar System Scope 4K night-lights layer. | [CC BY 4.0](https://www.solarsystemscope.com/textures/) |
+| `assets/earth-specular-map.jpg` | Solar System Scope 2K ocean specular mask. | [CC BY 4.0](https://www.solarsystemscope.com/textures/) |
+| `assets/moon-map.jpg` | NASA's Scientific Visualization Studio / Ernie Wright. CGI Moon Kit, `lroc_color_poles_4k.tif` from LROC data by NASA/GSFC/Arizona State University. JPEG-compressed, 4096×2048. | NASA media usage guidelines |
+| `assets/pluto-map.jpg` | NASA/JHUAPL/SwRI New Horizons global map, 2K Solar System Scope reconstruction. | NASA media usage guidelines / [CC BY 4.0](https://www.solarsystemscope.com/textures/) |
 | `assets/mars-map.jpg` | Courtesy NASA/JPL-Caltech/USGS. Viking Mars global mosaic, `mar0kuu2.jpg`. | [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) |
 | `assets/jupiter-map.jpg` | Courtesy NASA/JPL-Caltech. Voyager images processed by David Seal, `jup0vss1.jpg`. | [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) |
 | `assets/saturn-map.jpg` | Courtesy NASA/JPL-Caltech. Saturn artwork by Don Davis, `sat0fds1.jpg`. The depicted storms are fictional. | [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) |
@@ -42,13 +47,18 @@ They are **not** MIT licensed. Retain this attribution if you reuse them.
 ## High-resolution planetary materials
 
 `assets/mercury-map.jpg`, `assets/venus-map.jpg`, `assets/mars-hd-map.jpg`,
-`assets/jupiter-hd-map.jpg`, `assets/saturn-hd-map.jpg`, `assets/uranus-map.jpg`
-and `assets/neptune-map.jpg` are 2048×1024 equirectangular materials from
+`assets/jupiter-hd-map.jpg`, `assets/saturn-hd-map.jpg`, `assets/uranus-map.jpg`,
+`assets/neptune-map.jpg`, `assets/pluto-map.jpg`, and the four Earth layers
+(`earth-map.jpg`, `earth-clouds-map.jpg`, `earth-night-map.jpg`,
+`earth-specular-map.jpg`) are equirectangular materials from
 [Solar System Scope](https://www.solarsystemscope.com/textures/), under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The provider derives
-textures from NASA data and enhances colour or fills unmapped gaps with fictional
-terrain. These are processed reconstruction materials, not unmodified observing
-images; retain attribution and do not present filled gaps as measurements.
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Earth uses 4K day,
+cloud, and night layers plus a 2K specular mask; Jupiter is 4096×2048, Pluto
+uses NASA New Horizons imagery, and the remaining planets are 2048×1024. The
+provider derives textures from NASA data and enhances colour or fills unmapped
+gaps with fictional terrain. These are processed reconstruction materials, not
+unmodified observing images; retain attribution and do not present filled gaps
+as measurements.
 The older NASA/JPL maps listed above are retained in the asset archive.
 
 ## Observational image library
