@@ -1,12 +1,12 @@
 # 星际手稿工程交接
 
-本手册从项目根目录运行，使用 Node.js 20 或更新版本和浏览器。游戏使用原生 JavaScript、Canvas、WebGL 与 Node 内置模块，可直接运行。当前航线共 29 站，时钟固定 1×，新船从太阳航标飞往水星。
+本手册从项目根目录运行，使用 Node.js 20 或更新版本和浏览器。游戏使用原生 JavaScript、Canvas、WebGL 与 Node 内置模块，可直接运行。当前航线共 92 站，时钟固定 1×；新船从地球出发，太阳系内飞向最近的未访问天体，驶出太阳系后按远征目录前进。
 
 ## 先选运行入口
 
 | 入口 | 谁计算飞行 | 如何确认 |
 | --- | --- | --- |
-| Node 服务的根路径 | `server.mjs` 为共享世界的每艘飞船推进 30 tick/s，所有浏览器订阅同一世界 | `GET /api/fleet/world` 返回 `world.pilots`、`physicsVersion: 4`、`timeScale: 1` |
+| Node 服务的根路径 | `server.mjs` 为共享世界的每艘飞船推进 30 tick/s，所有浏览器订阅同一世界 | `GET /api/fleet/world` 返回 `world.pilots`、`physicsVersion: 7`、`timeScale: 1` |
 | 直接打开 `index.html` | `practice-fleet.js` 按本机时间推进每艘飞船 | 在同一浏览器资料下刷新，机库、暂停状态和在途航程均可恢复 |
 | OpenMotion Arcade 的 `/api/games/…/play/index.html` | 浏览器预览走本地练习。Arcade 的规则模拟器单独加载 `logic.js` | 预览用 `window.__omGame.getState()` 检查当前船，规则模拟用 `openmotion_game_simulate` |
 
@@ -51,7 +51,7 @@ npm run check
 
 | 位置 | 当前格式和恢复范围 |
 | --- | --- |
-| `ORBIT_DATA_DIR/fleet.json` | 默认目录 `~/.orbit-ink`，外层版本 5，每船 `physicsVersion: 4`。服务端以临时文件加 rename 保存。备份时优先用 SIGTERM 或 Ctrl+C 正常停止后复制整个目录，连同 `ship-art/` 保留已采用的精绘 |
+| `ORBIT_DATA_DIR/fleet.json` | 默认目录 `~/.orbit-ink`，外层版本 5，每船 `physicsVersion: 7`。服务端以临时文件加 rename 保存。备份时优先用 SIGTERM 或 Ctrl+C 正常停止后复制整个目录，连同 `ship-art/` 保留已采用的精绘 |
 | 旧舰队档 | 支持磁盘版本 1–5。早期街机档将旧成绩放入 `legacyFlight` 并恢复机体。物理 2 版按航段重映射距离和速度；3 版保留原航段、物理位置、时钟、升级和目标，抵达后跳过已访外侧站。旧地→月的飞船抵月后飞火星。旧整备船从太阳开航。单船身份缺少 `ownerId` 时以自身 ID 恢复 |
 | 浏览器练习和偏好 | `orbit-ink.practice-fleet.v2.vessel.<id>` 按船存档，支持迁移旧 `practice-fleet.v1` 集合及更早的单船状态。`orbit-ink.practice-fleet.v2.selected` 以标签页选择优先。`orbit-ink.flight.v1` 保存机型、历史、以航点名保存的图鉴、音效和附近船显示数 |
 | 浏览器共享身份 | `orbit-ink.fleet.session.v1.<服务来源>` 保存身份，`orbit-ink.control.<ownerId>` 保存操控船。精绘草稿与任务缓存在 `orbit-ink.artwork.v1.<船ID或local>`。交接源码及公开素材即可，身份值及用户存档留在本机 |

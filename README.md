@@ -16,12 +16,16 @@
 ## What it is
 
 You sketch a ship, and its outline decides how fast it flies. Then you launch it and it keeps
-going — for days, in real time — past Mercury, Venus, the Moon, Earth and Mars, out through the
-Kuiper belt and the Oort cloud, past nearby stars, and on to the Virgo Cluster. 29 waypoints in
-all. Everyone who joins the same server flies in the same sky and shares one ranking.
+going — for days, in real time — from Earth and the Moon past 13 human probes, nearby stars,
+the Orion Nebula and the Pillars of Creation, the Magellanic Clouds, Andromeda and the Local
+Group, the Virgo Cluster and distant quasars, before returning to Stephenson 2-18, the largest
+known star by radius. 92 waypoints in all. Inside the solar system the ship heads for the nearest
+unvisited body; beyond it, the deep-sky expedition follows the catalog. Everyone who joins the
+same server flies in the same sky and shares one ranking. The solar system and the deep sky now share one flat, top-down chart with a continuous logarithmic distance radius and log-compressed real sizes; wheel-in walks through the solar system, a planet system (Earth-Moon, Jupiter and its moons, ...) and the body itself, while wheel-out walks back automatically. ship close-up, current leg, solar system and full expedition are only different framings of that chart. The "Grand tour" button flies the
+whole route automatically; pause or stop it any time without touching your own ship. Faint rings and the major moons of Mars, Jupiter, Saturn, Uranus, Neptune and Pluto are drawn in the solar chart and close-up views.
 
-The first leg, Sun to Mercury, is about 61.6 million km at 17 km/s. That takes roughly **42 days**.
-Come back tomorrow and your ship has moved.
+The first leg, Earth to the Moon, is about 400,000 km at the measured Apollo cruise speed. That
+takes roughly **3 days**. Come back tomorrow and your ship has moved.
 
 ## Play
 

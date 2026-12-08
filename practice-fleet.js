@@ -132,6 +132,18 @@
       if (!vessels.has(id)) return false;
       advance(); selected=id; selectionChanged=true; return true;
     }
+    function remove(id) {
+      // Practice always needs one hull to fly; the last ship stays until another is built.
+      if (!vessels.has(id) || vessels.size <= 1) return false;
+      vessels.delete(id);
+      dirty.delete(id); initialCopies.delete(id); storedRows.delete(id);
+      try { localStorage.removeItem(vesselPrefix+id); } catch {}
+      if (selected === id) {
+        selected = vessels.keys().next().value;
+        selectionChanged = true;
+      }
+      return true;
+    }
     function equip(ship) {
       const row=prepareCurrent();
       if(row.phase==='playing'||row.phase==='paused'){
@@ -173,7 +185,7 @@
       }));
     }
     advance(now);
-    return {current,create,select,equip,launch,pause,pulse,advance,save,pilots};
+    return {current,create,select,equip,launch,pause,pulse,advance,save,remove,pilots};
   }
   window.PracticeFleet={open};
 })();

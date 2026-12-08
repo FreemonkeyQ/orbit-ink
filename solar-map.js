@@ -13,6 +13,7 @@
   };
   const markerSize = {'灶神星':3.8,'谷神星':4.5,'哈雷彗星':4,'小行星带':3.1,'柯伊伯带':3.1};
   const sunIndex = names.indexOf('太阳'), moonIndex = names.indexOf('月球'), earthIndex = names.indexOf('地球');
+  const probePriority = new Set(['旅行者1号','旅行者2号','新视野号','帕克太阳探测器']);
   const toId = i => i===sunIndex?'sun':i;
   const toIndex = id => id==='sun'?sunIndex:Number(id);
   const orbitInk = {'水星':'#b8aba1','金星':'#d8b78e','地球':'#75bfd7','火星':'#ca987c','木星':'#d2af8a','土星':'#ceb997','天王星':'#87c7d0','海王星':'#849fcb'};
@@ -280,7 +281,10 @@
     for(const p of points){
       if(p.x<-p.r*3||p.y<-p.r*3||p.x>w+p.r*3||p.y>h+p.r*3)continue;
       const key=bodies[p.name]?.[0];
-      if(key)window.SolarBodies.draw(c,key,p.x,p.y,p.r,Math.atan2(sun.y-p.y,sun.x-p.x),t);
+      if(key){
+        const selected=m.selected===String(p.id);
+        window.SolarBodies.draw(c,key,p.x,p.y,p.r,Math.atan2(sun.y-p.y,sun.x-p.x),t,{moons:true,orbits:selected||m.zoom>=1.55,labels:selected});
+      }
       else mark(c,p,p.r,p.name==='哈雷彗星',sun);
       if(p.index===leg?.to||m.selected===String(p.id)){
         c.beginPath();c.arc(p.x,p.y,p.r+4.5,0,tau);
@@ -293,6 +297,30 @@
       hit(s,p.x-size,p.y-size,size*2,size*2,{solarId:p.id});
     }
     m.points=points;m.labels=[];
+    // Human probes are only meaningful in the real-position lens; the schematic
+    // route spiral already carries the solar-system tour.
+    if(!m.showRoute && G.probeNodes?.length){
+      for(const node of G.probeNodes){
+        const world=waypoints[node.id];if(!world)continue;
+        const p=screen(m,{x:node.x,y:node.y});
+        if(p.x<-24||p.y<-24||p.x>w+24||p.y>h+24)continue;
+        const r=Math.max(1.4,2.1*Math.sqrt(m.zoom));
+        c.save();c.translate(p.x,p.y);c.rotate(Math.PI/4);
+        c.fillStyle='#a8e2df';c.fillRect(-r*.7,-r*.7,r*1.4,r*1.4);c.restore();
+        const size=Math.max(6,r*2.4);
+        hit(s,p.x-size,p.y-size,size*2,size*2,{indices:[node.id]});
+        occupied.push({x:p.x-r-2,y:p.y-r-2,w:r*2+4,h:r*2+4});
+        if(m.zoom>=1.35||probePriority.has(world.name)){
+          c.font='9px system-ui';
+          const width=Math.ceil(c.measureText(world.name).width)+2,height=13;
+          const box=place(width,height,p,7,occupied,m);
+          if(box){
+            labelText(c,world.name,box.x+1,box.y+height/2,'9px system-ui','#9bd8d5');
+            occupied.push(box);m.labels.push({id:String(node.id),...box});
+          }
+        }
+      }
+    }
     const priority=p=>String(p.id)===m.selected?0:p.index===leg?.to?1:p.index===leg?.from?2:p.id==='sun'?3:planetNames.includes(p.name)?4:p.index===moonIndex?5:6;
     const labels=points.filter(p=>m.showRoute||priority(p)<6||m.zoom>=1.6||(!portrait&&['哈雷彗星','冥王星'].includes(p.name))).sort((a,b)=>priority(a)-priority(b));
     for(const p of labels){

@@ -50,8 +50,8 @@
     const info = window.Cosmos?.cameraInfo?.(document.getElementById('space'));
     if (ui && info) {
       ui.scale.textContent=info.scaleText;
-      ui.scale.title=info.mode==='solar'?'太阳系导航示意':'每个屏幕像素对应的投影距离';
-      ui.cameraTitle.textContent=({solar:'太阳系全景',leg:'航段全景',near:'飞船近景',map:'星图浏览',body:'天体检视',leg3d:'三维航段',near3d:'三维近景'})[info.mode] || '星图浏览';
+      ui.scale.title=info.mode==='expedition'?'统一航图的缩放倍率':info.mode==='solar'?'太阳系导航示意':'每个屏幕像素对应的投影距离';
+      ui.cameraTitle.textContent=({solar:'太阳系全景',expedition:'远征全图',leg:'航段全景',near:'飞船近景',map:'星图浏览',body:'天体检视',leg3d:'三维航段',near3d:'三维近景'})[info.mode] || '星图浏览';
     }
     return activeCam();
   }
@@ -96,9 +96,9 @@
     const picker = element('details','fk-view-picker');
     const summary = element('summary');
     summary.setAttribute('aria-label','切换星图视角');
-    summary.innerHTML = window.inkIcon('orbit') + '<span>太阳系</span>' + window.inkIcon('chevron');
+    summary.innerHTML = window.inkIcon('orbit') + '<span>远征全图</span>' + window.inkIcon('chevron');
     const list = element('div','fk-view-list');
-    const modes = [['near','飞船近景'],['leg','当前航段'],['system','太阳系'],['fit','远征全图'],['solar','星图']];
+    const modes = [['near','飞船近景'],['leg','当前航段'],['system','太阳系'],['expedition','远征全图']];
     for (const [mode, title] of modes) {
       const choice = button(title,'fk-home',() => {
         command(mode, subject());
@@ -322,10 +322,13 @@
       const {base,...snapshot}=next;
       world={...snapshot,pilots};
     } else world=next;
-    if (!world.pilots.some(p => p.id===controlledId && (p.ownerId||p.id)===ownId)) {
+    const owned=world.pilots.filter(p=>(p.ownerId||p.id)===ownId);
+    if (!owned.some(p=>p.id===controlledId)) {
       let last;
       try {last=sessionStorage.getItem('orbit-ink.control.'+ownId) || localStorage.getItem('orbit-ink.control.'+ownId);} catch {}
-      controlledId=world.pilots.find(p=>p.id===last && (p.ownerId||p.id)===ownId)?.id || ownId;
+      // A deleted ship must not leave control dangling on the account id when another
+      // owned hull is still flying.
+      controlledId=owned.find(p=>p.id===last)?.id || owned[0]?.id || ownId;
     }
     if (selected && !world.pilots.some(p=>p.id===selected)) {selected=currentId(); setCamera({panX:0,panY:0});}
     config.onWorld?.(world);
@@ -502,6 +505,13 @@
     if(!control(result.vesselId))throw new Error('新船已保存，正在同步机库。');
     return result.vesselId;
   }
+  async function remove(vesselId) {
+    if (!isOnline()) throw new Error('共享连接尚未恢复，请稍后重试。');
+    if (!world?.pilots.some(p=>p.id===vesselId && (p.ownerId||p.id)===ownId)) throw new Error('这架飞船不属于当前飞行员。');
+    openPulseBatch=null;
+    await enqueue({type:'deleteShip',vesselId});
+    return true;
+  }
   function connect(options) {
     config=options||{}; mount();
     if (!ownId && !watch) return attempt();
@@ -514,5 +524,5 @@
     if (!isOnline()) return false;
     try { await enqueue({type:'profile', username, avatar}); return true; } catch { return false; }
   }
-  window.Fleet={connect,action,requestId,createShip,control,setProfile,refresh:draw,ownerId:()=>ownId,current:()=>world,available:isOnline,network:()=>networkAllowed,fresh:()=>freshIdentity,id:currentId,focusId:()=>selected||currentId(),focus,camera:activeCam,setCamera,leaderboard:()=>!!leaderboard&&!leaderboard.panel.hidden};
+  window.Fleet={connect,action,requestId,createShip,remove,control,setProfile,refresh:draw,ownerId:()=>ownId,current:()=>world,available:isOnline,network:()=>networkAllowed,fresh:()=>freshIdentity,id:currentId,focusId:()=>selected||currentId(),focus,camera:activeCam,setCamera,leaderboard:()=>!!leaderboard&&!leaderboard.panel.hidden};
 }());

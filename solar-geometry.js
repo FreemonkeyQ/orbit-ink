@@ -27,8 +27,8 @@
   // rules.js supplies the same fixed heliocentric ICRF positions used by the
   // flight server. A chart node and a ship go through exactly the same transform.
   // The live catalog holds exactly the Sun, planets, Moon and Pluto.
-  const solarEndIndex = waypoints.length - 1;
-  const eclipticAU = waypoints.map(({x,y,z}) => ({
+  const solarEndIndex = globalThis.OrbitRules.solarChartEnd ?? waypoints.length - 1;
+  const eclipticAU = waypoints.slice(0, solarEndIndex + 1).map(({x,y,z}) => ({
     x:x / AU,
     y:(y * cosTilt + z * sinTilt) / AU,
     z:(z * cosTilt - y * sinTilt) / AU
@@ -36,6 +36,13 @@
   const nodes = eclipticAU.map(({x,y,z}, id) => ({
     id, ...projectAU(x, y, z), rAU:Math.hypot(x, y, z)
   }));
+  // Human-made probes sit between the solar chart and the deep sky. They are
+  // charted in the star-position lens, where their real directions stay meaningful.
+  const probeEnd = globalThis.OrbitRules.solarTourEnd ?? waypoints.length - 1;
+  const probeNodes = waypoints.slice(solarEndIndex + 1, probeEnd + 1).map((p, offset) => {
+    const x = p.x / AU, y = (p.y * cosTilt + p.z * sinTilt) / AU, z = (p.z * cosTilt - p.y * sinTilt) / AU;
+    return {id:solarEndIndex + 1 + offset, ...projectAU(x, y, z), rAU:Math.hypot(x, y, z)};
+  });
   function sampleBetween(from,to,fraction=0) {
     if(!Number.isInteger(from)||!Number.isInteger(to)||!Number.isFinite(fraction))return null;
     const a=eclipticAU[from],b=eclipticAU[to];
@@ -100,5 +107,5 @@
     return {id, points};
   });
 
-  globalThis.SolarGeometry = {nodes, orbits, projectAU, sampleLeg, sampleBetween, sampleFlight, solarEndIndex};
+  globalThis.SolarGeometry = {nodes, probeNodes, orbits, projectAU, sampleLeg, sampleBetween, sampleFlight, solarEndIndex};
 })();

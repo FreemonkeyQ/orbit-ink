@@ -4,12 +4,108 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-07
+
+### Added
+
+- **The expedition now reaches known space.** The catalog grows from the 11 solar
+  bodies to 92 waypoints: the eight planets, the Moon, Pluto, the belts and the
+  heliopause, 13 human probes, nearby stars, the Orion Nebula and the Pillars of
+  Creation, the Milky Way's satellites, the Local Group, nearby groups, the Virgo
+  supercluster, quasars and early galaxies. The final stop is Stephenson 2-18,
+  the largest known star by radius.
+- **Return from a body inspection.** A back control and Esc now restore the
+  view that was active before "在星图中查看", preserving the expedition zoom and
+  pan, the solar-chart selection, or the physical camera pose.
+- **Planets show their rings and major moons.** Saturn keeps its bright ring
+  plate; Jupiter, Uranus and Neptune get their faint ring systems. Mars,
+  Jupiter, Saturn, Uranus, Neptune and Pluto now draw their major named moons,
+  with slow orbital motion, orbit guides and labels when a planet is selected or
+  viewed up close. The atlas facts mention the same moons and rings.
+- **A full-route tour on the main screen.** A new "全程巡游" button starts a
+  local cinematic at Earth and flies all 91 stops in tour order, reframing the
+  camera to each leg, showing the current stop, remaining distance, overall
+  progress and the stop's fact. It can be paused with P or stopped with the
+  button/Escape without touching the real flight or shared-camera state.
+- **Moons have real surfaces.** Every moon now renders through the same
+  textured sphere pipeline as the planets: the Moon uses its photographic map,
+  Io gets volcanic spots, Europa gets ice cracks, Titan gets a hazy band and the
+  rocky moons get craters, instead of a flat colour gradient.
+- **Guide lines are dashed and thinner.** Distance rings, the radial seam and
+  the spiral track are now fine dashed guides at low opacity, rings closer than
+  11px on screen are skipped, and only the current leg stays solid while the
+  homecoming leg keeps its own orange dash pattern.
+- **The spiral and the route line are back.** Solid route rings with a radial
+  seam and direction chevrons are drawn at every distance decade, and a spiral
+  track winds through the deep-sky stops along arcs plus radial steps, so the
+  connecting line never cuts straight chords across the chart.
+- **Spacing and sizes follow the real numbers.** The unified chart now uses a
+  continuous logarithmic distance radius (with extra room for the solar
+  system) instead of snapping every object onto a shell, and icon sizes follow
+  the real radius on a log scale, so Jupiter reads bigger than Earth, a nebula
+  bigger than a planet and a probe smaller than both. A spacing relaxation keeps
+  icons from overlapping while preserving the distance order.
+- **Focused views are clean and high resolution.** A planet system or body
+  view hides every other object and draws the subject from a size-aware plate
+  (up to 1280px for the solar renderer, 900px for deep-sky plates), so rings,
+  moons and surface detail stay sharp. The solar-system level keeps every
+  planet, moon and probe visible with enlarged moon markers and orbit guides.
+- **Semantic zoom inside the unified chart.** Wheel-in walks the same chart
+  through 远征全图 → 太阳系 → 行星系统（地球-月球、木星与伽利略卫星等）→ 天体;
+  wheel-out reverses the chain automatically, so no back button is needed.
+  Clicking a planet or a fleet badge uses the same smooth transitions, and
+  clicking the focused planet toggles between its moon system and close-up.
+- **One flat chart for every view.** The solar system now uses the same
+  top-down distance-ring spiral as the deep sky, with four AU shells for the
+  planets, belts, heliopause and probes. 飞船近景, 当前航段, 太阳系 and 远征全图
+  are different zoom levels of that one chart, and every body inspection uses
+  the same flat illustration layer. The old tilted solar chart, physical
+  3D camera presets and 3D toggle are no longer exposed.
+- **A dedicated expedition lens.** "远征全图" keeps each object's real sky
+  direction and groups the deep sky into seven real distance shells. Each shell
+  is one ring; a single radial seam joins the rings, so the route reads as a
+  spiral outward instead of a web of crossing chords. Objects on a ring are
+  visited in true sky-angle order. Clicking an object opens its physical body
+  view; clicking the solar-system badge opens the solar chart.
+- **Human exploration is part of the solar system.** Parker Solar Probe, BepiColombo,
+  Chang'e 5, Tianwen-1, Juno, Cassini, Rosetta, Hayabusa2, New Horizons, the two
+  Voyagers and the two Pioneers are real waypoints. Their positions use measured
+  heliocentric ranges and escape directions. The star-position chart also plots
+  them, and the atlas lists crewed and robotic missions for every solar body
+  (Soviet, American, Chinese, European, Japanese, Indian and Emirati).
+
+### Changed
+
+- **Deep-sky art is procedural.** Nebulae, clusters, spirals, ellipticals, irregular
+  dwarfs, starbursts, interacting pairs, ring galaxies, quasars, black holes and
+  probes each have their own plate style instead of reusing one galaxy texture.
+- **The tour has two phases.** Inside the Sun's neighbourhood the ship still flies
+  to the nearest unvisited body or probe. After the probes it follows the deep-sky
+  expedition in catalog order, ending at Stephenson 2-18 instead of stopping at
+  the Virgo Cluster.
+- **Physics version 7.** Existing saves reset to a fresh Earth departure because
+  the waypoint list, shell order and tour rules changed.
+- Full-map distances use Gly/Mly/kly units; very long ETAs use scientific notation.
+
+### Fixed
+
+- The solar star chart now ends at the Oort cloud instead of trying to project the
+  whole deep-sky catalog; probes are plotted separately in the star-position lens.
+- The expedition chart no longer assigns a would-be label priority to every deep
+  object, and label placement avoids overlaps at the default zoom. Major stops
+  that share a ring sector are nudged apart instead of overlapping.
+- The final leg is a dashed "返航" line to Stephenson 2-18, separate from the
+  solid shell spiral.
+
 ## [1.7.2] - 2026-12-07
 
 ### Added
 
-- **A ship can be retired.** Its owner can delete it from the shared airspace
-  (`deleteShip`), which also stops creation replays from resurrecting it.
+- **A ship can be retired from the hangar.** Every vessel in 我的机库 has a delete
+  action with a confirmation. Owners can remove it from the shared airspace
+  (`deleteShip`) or from the local practice fleet, and it leaves the leaderboard,
+  the chart and the fleet list immediately. The last remaining vessel stays, so
+  there is always a hull to fly.
 
 ### Fixed
 

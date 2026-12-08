@@ -41,7 +41,7 @@ const legacyWaypoints = [
   sky('M81 星系群',11.6e6,148.888,69.065),sky('半人马座 A 星系群',12e6,201.365,-43.019),
   sky('室女座星系团',54e6,187.706,12.391)
 ];
-const physicsVersion = 5;
+const physicsVersion = 7;
 const legacyWaypointNames = legacyWaypoints.map(p => p.name);
 const radiusKm=p=>Math.hypot(p.x,p.y,p.z);
 
@@ -97,11 +97,158 @@ function solarSystem(now){
   const ce=Math.cos(23.4392911*rad),se=Math.sin(23.4392911*rad);
   return Object.entries(ecl).map(([name,[x,y,z]])=>({name,x:x*AU,y:(y*ce-z*se)*AU,z:(y*se+z*ce)*AU}));
 }
-// Sort the real bodies by current heliocentric radius so the catalog reads outward.
-const waypoints = solarSystem(Date.now())
-  .sort((a,b)=>radiusKm(a)-radiusKm(b)).map(point=>({...point,id:point.name}));
+// --- The expedition catalog ------------------------------------------------
+// The solar-system tour keeps the real bodies in heliocentric-radius order, then
+// appends the human-made probes that have left the planets, then the deep-sky
+// expedition in narrative order. Distances and sky directions are real; the tour
+// inside the solar system is still "nearest unvisited", while the deep sky is a
+// designed route that ends at the largest known star.
+const legacyByName=new Map(legacyWaypoints.map(p=>[p.name,p]));
+const solarBodies=[...solarSystem(Date.now()),
+  ...['小行星带','谷神星','灶神星','哈雷彗星','柯伊伯带','日球层顶','奥尔特云']
+    .map(name=>({...legacyByName.get(name)}))]
+  .sort((a,b)=>radiusKm(a)-radiusKm(b));
+const solarByName=new Map(solarBodies.map(p=>[p.name,p]));
+// Place a probe just beyond its planet along the Earth-to-planet line, so the
+// planet is visited first and the rendezvous is a short final hop.
+const beyondBody=(name,base,from,km)=>{
+  const a=solarByName.get(base),b=solarByName.get(from);
+  const dx=a.x-b.x,dy=a.y-b.y,dz=a.z-b.z,d=Math.hypot(dx,dy,dz)||1;
+  return {name,x:a.x+dx/d*km,y:a.y+dy/d*km,z:a.z+dz/d*km};
+};
+const probeSky=(name,au,ra,dec)=>sky(name,au*AU/LY,ra,dec);
+// Distances are the measured heliocentric ranges for early 2026 (NASA/JPL); the
+// sky directions follow each spacecraft's escape vector.
+const probes=[
+  ecliptic('帕克太阳探测器',.06,30),
+  ecliptic('贝皮科伦坡',.38,220),
+  beyondBody('嫦娥五号','月球','地球',12000),
+  beyondBody('天问一号','火星','地球',30000),
+  beyondBody('朱诺号','木星','地球',300000),
+  beyondBody('卡西尼号','土星','地球',600000),
+  ecliptic('罗塞塔号',3.6,120),
+  ecliptic('隼鸟2号',1.3,300),
+  probeSky('新视野号',66,287.5,-20.5),
+  probeSky('旅行者1号',175,258.8,12.2),
+  probeSky('旅行者2号',145,302.5,-57.5),
+  probeSky('先驱者10号',143,67.5,26.0),
+  probeSky('先驱者11号',130,282.5,8.0)
+];
+// Positions use J2000 right ascension (degrees) and declination from SIMBAD,
+// NASA/IPAC and Wikipedia. Distances are light-travel values unless the object
+// sits inside the Milky Way. The chart groups the deep sky into seven real
+// distance shells; inside a shell it sweeps once by true sky angle, then steps
+// outward. That keeps the route a readable spiral instead of a set of chords
+// that criss-cross the map.
+const deepSeamAngle=134*rad;
+const deepShells=[
+  {maxLY:25,label:'0–25 光年'},
+  {maxLY:2000,label:'25–2,000 光年'},
+  {maxLY:1e4,label:'2 千–1 万光年'},
+  {maxLY:2e5,label:'1 万–20 万光年'},
+  {maxLY:5e6,label:'20 万–500 万光年'},
+  {maxLY:1e8,label:'500 万–1 亿光年'},
+  {maxLY:Infinity,label:'1 亿光年–可观测宇宙'}
+];
+const deep=[
+  sky('比邻星',4.2465,217.429,-62.680),
+  sky('南门二',4.365,219.902,-60.834),
+  sky('巴纳德星',5.963,269.454,4.693),
+  sky('天狼星',8.60,101.287,-16.716),
+  sky('织女星',25.04,279.234,38.784),
+  sky('参宿四',548,88.792,7.407),
+  sky('参宿七',860,78.634,-8.202),
+  sky('猎户座大星云',1344,83.822,-5.391),
+  sky('马头星云',1375,85.246,-2.458),
+  sky('昴星团',444,56.750,24.117),
+  sky('礁湖星云',4100,270.900,-24.380),
+  sky('创生柱',7000,274.700,-13.820),
+  sky('蟹状星云',6500,83.633,22.015),
+  sky('环状星云',2570,283.396,33.029),
+  sky('螺旋星云',655,337.411,-20.837),
+  sky('猫眼星云',3300,269.639,66.633),
+  sky('蝴蝶星云',3400,258.800,-37.100),
+  sky('船底座星云',7500,161.265,-59.867),
+  sky('银河系中心',26700,266.417,-29.008),
+  sky('银河系边缘',30000,86.405,28.936),
+  sky('海山二',7500,161.265,-59.684),
+  sky('UY Scuti',5100,276.900,-12.470),
+  sky('大犬座矮星系',25000,105.000,-27.000),
+  sky('人马座矮椭球星系',70000,283.760,-30.480),
+  sky('大麦哲伦云',163000,80.890,-69.760),
+  sky('小麦哲伦云',200000,13.187,-72.829),
+  sky('蜘蛛星云',161000,84.676,-69.101),
+  sky('WOH G64',163000,73.790,-68.340),
+  sky('天炉座矮星系',460000,39.997,-34.449),
+  sky('玉夫座矮星系',290000,15.039,-33.709),
+  sky('天龙座矮星系',260000,260.050,57.920),
+  sky('狮子 I 矮星系',820000,152.100,12.300),
+  sky('NGC 6822',1.63e6,296.240,-14.800),
+  sky('WLM',3.04e6,0.490,-15.460),
+  sky('仙女座星系',2.537e6,10.685,41.269),
+  sky('三角座星系',2.73e6,23.462,30.660),
+  sky('M32',2.49e6,10.674,40.865),
+  sky('M110',2.69e6,10.092,41.685),
+  sky('本星系群边缘',4e6,40,45),
+  sky('玉夫座星系',11.4e6,11.888,-25.288),
+  sky('半人马座 A',12e6,201.365,-43.019),
+  sky('雪茄星系',12e6,148.968,69.680),
+  sky('波德星系',11.8e6,148.888,69.065),
+  sky('南风车星系',15e6,204.254,-29.866),
+  sky('黑眼星系',17e6,194.182,21.683),
+  sky('涡状星系',23e6,202.470,47.195),
+  sky('草帽星系',31e6,189.998,-11.623),
+  sky('触须星系',45e6,180.471,-18.868),
+  sky('天炉座星系团',62e6,54.600,-35.450),
+  sky('室女座星系团',53.5e6,187.706,12.391),
+  sky('后发座星系团',321e6,194.950,27.980),
+  sky('英仙座星系团',240e6,49.950,41.510),
+  sky('大引力源',250e6,243.000,-60.000),
+  sky('斯蒂芬五重星系',290e6,339.014,33.976),
+  sky('车轮星系',500e6,3.250,-33.710),
+  sky('拉尼亚凯亚超星系团',520e6,243.000,-60.000),
+  sky('3C 273',2.44e9,187.278,2.052),
+  sky('TON 618',10.4e9,184.000,31.000),
+  sky('J0529-4351',12.0e9,82.360,-43.900),
+  sky('GN-z11',13.4e9,189.100,62.240),
+  sky('史蒂文森 2-18',18900,279.760,-6.100)
+];
+const finalStar='史蒂文森 2-18';
+const skyAngle=p=>{
+  const r=Math.hypot(p.x,p.y,p.z)||1, tilt=23.4393*rad;
+  return Math.atan2((p.y*Math.cos(tilt)+p.z*Math.sin(tilt))/r,p.x/r);
+};
+const orderedDeep=(()=>{
+  const buckets=deepShells.map(()=>[]), final=[];
+  for(const p of deep){
+    if(p.name===finalStar){final.push(p);continue;}
+    const ly=Math.hypot(p.x,p.y,p.z)/LY;
+    let shell=deepShells.findIndex(entry=>ly<=entry.maxLY);
+    if(shell<0)shell=deepShells.length-1;
+    buckets[shell].push(p);
+  }
+  const out=[];
+  for(const bucket of buckets){
+    bucket.sort((a,b)=>skyAngle(a)-skyAngle(b));
+    let start=bucket.findIndex(p=>skyAngle(p)>=deepSeamAngle);
+    if(start<0)start=0;
+    out.push(...bucket.slice(start),...bucket.slice(0,start));
+  }
+  // The largest known star is the designed finale: after the outer universe,
+  // the route returns to it on a dashed leg.
+  out.push(...final);
+  return out;
+})();
+const waypoints=[...solarBodies,...probes,...orderedDeep].map(point=>({...point,id:point.name}));
 const indexByName=new Map(waypoints.map((point,index)=>[point.name,index]));
 const sunIndex=indexByName.get('太阳');
+// The solar star chart ends at the Oort-cloud marker; the probes and the deep sky
+// are drawn on the expedition chart instead.
+const solarChartEnd=solarBodies.length-1;
+// The nearest-unvisited tour covers the Sun's bodies and the human probes. After
+// that the deep-sky route runs in catalog order.
+const solarTourEnd=solarBodies.length+probes.length-1;
+const firstDeepIndex=solarTourEnd+1;
 const lunarLegIndex = indexByName.get('月球');
 const startIndex = indexByName.get('地球');
 const defaultDesign={speed:21.6,efficiency:84,stability:91};
@@ -161,9 +308,9 @@ function buildLegs(stops) {
 }
 const legs=buildLegs(waypoints);
 function distanceKm(a,b){return Math.hypot(waypoints[a].x-waypoints[b].x,waypoints[a].y-waypoints[b].y,waypoints[a].z-waypoints[b].z);}
-function nearestIndex(from,visited){
+function nearestIndex(from,visited,maxIndex=solarTourEnd){
   let best=-1,bestD=Infinity;
-  for(let i=0;i<waypoints.length;i++){
+  for(let i=0;i<=maxIndex;i++){
     // The Sun is a chart origin, not a landing target.
     if(i===from||i===sunIndex||visited.has(i))continue;
     const d=distanceKm(from,i);
@@ -171,17 +318,39 @@ function nearestIndex(from,visited){
   }
   return best;
 }
-function greedyTourDistance(){
+// Inside the Sun's neighbourhood the ship always heads for the nearest body or
+// probe. Once that region is complete it follows the deep-sky catalog outward.
+function nextIndex(from,visited){
+  if(from<=solarTourEnd){
+    const near=nearestIndex(from,visited);
+    if(near>=0)return near;
+    return firstDeepIndex<waypoints.length?firstDeepIndex:null;
+  }
+  for(let i=from+1;i<waypoints.length;i++)if(!visited.has(i))return i;
+  return null;
+}
+function tourDistance(){
   const visited=new Set([startIndex]);let cur=startIndex,total=0;
   for(let n=1;n<waypoints.length;n++){
-    const next=nearestIndex(cur,visited);
-    if(next<0)break;
+    const next=nextIndex(cur,visited);
+    if(next==null)break;
     total+=distanceKm(cur,next);visited.add(next);cur=next;
   }
   return total;
 }
-// Total is the reference greedy tour length, used for the HUD scale.
-const totalDistanceKm=greedyTourDistance();
+// Total is the reference expedition length, used for the HUD scale.
+const totalDistanceKm=tourDistance();
+// The chart uses this order for its route line; the flight itself asks nextIndex
+// at every arrival so paused or reordered ships stay consistent.
+const tourOrder=(()=>{
+  const visited=new Set([startIndex]),order=[startIndex];let cur=startIndex;
+  while(order.length<waypoints.length){
+    const next=nextIndex(cur,visited);
+    if(next==null)break;
+    visited.add(next);order.push(next);cur=next;
+  }
+  return order;
+})();
 const transfers=new Map();
 function activeLeg(s) {
   if(!s)return undefined;
@@ -205,12 +374,12 @@ function unboostedSpeedAtKm(design,index,travelledKm,remainingKm) {
   return Math.min(cruiseSpeedKmS(design,index),C*q/gamma(q));
 }
 function traveler(design) {
-  const first=nearestIndex(startIndex,new Set([startIndex]));
-  const remaining=first>=0?distanceKm(startIndex,first):0;
+  const first=nextIndex(startIndex,new Set([startIndex]));
+  const remaining=first!=null?distanceKm(startIndex,first):0;
   const prof=(startIndex===indexByName.get('地球')&&first===lunarLegIndex)||
     (startIndex===lunarLegIndex&&first===indexByName.get('地球'))?lunarLegIndex:0;
-  return {physicsVersion,design:{...design},index:startIndex,nextIndex:first>=0?first:startIndex,
-    transferTo:first>=0?first:null,visitedIds:[waypoints[startIndex].id],
+  return {physicsVersion,design:{...design},index:startIndex,nextIndex:first??startIndex,
+    transferTo:first,visitedIds:[waypoints[startIndex].id],
     legsCompleted:0,progress:0,distance:0,distanceKm:0,
     totalDistance:totalDistanceKm,totalDistanceKm,legDistanceKm:remaining,legTravelKm:0,
     remainingKm:remaining,remainingError:0,travelError:0,simError:0,properError:0,positionKm:{x:waypoints[startIndex].x,y:waypoints[startIndex].y,z:waypoints[startIndex].z},
@@ -304,14 +473,14 @@ function arrive(s) {
   s.index=leg.to;
   const arrived=waypoints[s.index].id;
   if(!s.visitedIds?.includes(arrived))s.visitedIds=[...(s.visitedIds||[]),arrived];
-  // Nearest unvisited body: the ship tours the real solar system instead of walking a fixed list.
+  // Nearest unvisited in the Sun's neighbourhood, then the deep-sky catalog order.
   const visited=new Set((s.visitedIds||[]).map(id=>indexByName.get(id)).filter(Number.isInteger));
-  const next=nearestIndex(s.index,visited);
-  s.transferTo=next>=0?next:null;
-  s.legTravelKm=0; s.remainingError=0; s.travelError=0; s.remainingKm=next>=0?distanceKm(s.index,next):0;
+  const next=nextIndex(s.index,visited);
+  s.transferTo=next;
+  s.legTravelKm=0; s.remainingError=0; s.travelError=0; s.remainingKm=next!=null?distanceKm(s.index,next):0;
   s.properVelocityC=0; s.acceleration=0; s.boost=0; s.burnSeconds=0; s.pulseTick=null;
-  s.drivePhase=next>=0?'dwell':'complete';
-  s.dwellTicks=next>=0?12:0;
+  s.drivePhase=next!=null?'dwell':'complete';
+  s.dwellTicks=next!=null?12:0;
 }
 // Integrate one constant proper-acceleration arc over a coordinate-time interval.
 // q = gamma*v/c is linear in t. The quotient form of dx works for both signs of a.
@@ -482,5 +651,5 @@ function referenceRoute(){return [{fromTick:1,toTick:10000,action:{type:'boost'}
 function summarize(s){return {phase:s.phase,tick:s.tick,index:s.index,rank:s.rank,elapsed:s.elapsed,
   speed:s.speed,distanceKm:s.distanceKm,properElapsed:s.properElapsed,simElapsed:s.simElapsed,pulseCount:s.pulseCount};}
 
-globalThis.OrbitRules = { meta, C, AU, LY, G, physicsVersion, legacyWaypointNames, waypoints, lunarLegIndex, startIndex, comparisonDesign, pulseStepKmS, nominalAcceleration, flightReferences, speedCeilingKmS, cruiseSpeedKmS, pulseCeilingKmS, applyStoredPulseBonus, legs, totalDistanceKm, activeLeg, profileIndex, unboostedSpeedAtKm, setup, validateAction, recommendedTimeScale, estimatedArrivalSeconds, designPreview, advanceRealSeconds, migrateFlight, compareTravel, applyAction, isGameOver, viewFor, pilot, referenceRoute, summarize };
+globalThis.OrbitRules = { meta, C, AU, LY, G, physicsVersion, legacyWaypointNames, deepSeamAngle, deepShells, waypoints, solarChartEnd, solarTourEnd, lunarLegIndex, startIndex, comparisonDesign, pulseStepKmS, nominalAcceleration, flightReferences, speedCeilingKmS, cruiseSpeedKmS, pulseCeilingKmS, applyStoredPulseBonus, legs, totalDistanceKm, tourOrder, activeLeg, profileIndex, unboostedSpeedAtKm, setup, validateAction, recommendedTimeScale, estimatedArrivalSeconds, designPreview, advanceRealSeconds, migrateFlight, compareTravel, applyAction, isGameOver, viewFor, pilot, referenceRoute, summarize };
 })();

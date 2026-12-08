@@ -8,12 +8,16 @@ const AU_KM=149597870.7, LY_KM=9460730472580.8;
 const fmt=(n,digits=3)=>Number(n).toLocaleString('en-US',{maximumSignificantDigits:digits,useGrouping:true});
 function lengthLabel(km){
  if(!Number.isFinite(km))return '—';
+ if(km>=LY_KM*1e9)return fmt(km/LY_KM/1e9,4)+' Gly';
+ if(km>=LY_KM*1e6)return fmt(km/LY_KM/1e6,4)+' Mly';
+ if(km>=LY_KM*1e3)return fmt(km/LY_KM/1e3,4)+' kly';
  if(km>=LY_KM*.05)return fmt(km/LY_KM,4)+' ly';
  if(km>=AU_KM*.08)return fmt(km/AU_KM,4)+' AU';
  return fmt(km,km<10000000?7:4)+' km';
 }
 function durationLabel(s){
  if(!Number.isFinite(s)||s<0)return '—';
+ if(s>=31557600*1e6)return (s/31557600).toExponential(2)+' 年';
  if(s>=31557600)return fmt(s/31557600,4)+' 年';
  if(s>=86400)return fmt(s/86400,4)+' 天';
  if(s>=3600)return fmt(s/3600,4)+' h';
@@ -29,6 +33,7 @@ function clock(seconds) {
 }
 function etaLabel(seconds) {
  if(!Number.isFinite(seconds)||seconds<0)return '—';
+ if(seconds>=31557600*1e6)return (seconds/31557600).toExponential(2)+' 年';
  if(seconds>=31557600)return fmt(seconds/31557600,3)+' 年';
  if(seconds>=86400)return Math.floor(seconds/86400)+' 天 '+Math.floor(seconds/3600)%24+' 小时';
  if(seconds>=3600)return Math.floor(seconds/3600)+' 小时 '+Math.floor(seconds/60)%60+' 分';
@@ -75,6 +80,7 @@ const discoveries=new Set((Array.isArray(saved.visitedStops)?saved.visitedStops:
  Number.isInteger(saved.discovered)&&saved.discovered>=0?L.legacyWaypointNames.slice(0,saved.discovered+1):[]).filter(name=>knownNames.has(name)));
 let muted = saved.muted !== false, audioCtx;
 let active = false, paused = false, state, arrivalTimer, selectedStation = 0;
+const tour={active:false,id:'journey-preview',order:[],pos:0,target:0,phase:'idle',t:0,elapsed:0,progress:0,duration:700,dwell:1300,pilot:null,paused:false};
 let lastLocationKey='', frameTime=0, frames=0, fps=0, fpsAt=performance.now(), prev=performance.now(), lastHud=-1000, lastSector=-1;
 let debug = new URLSearchParams(location.search).has('debug');
 // Whether this browser already had a practice hangar decides if the pilot counts as new.
@@ -133,7 +139,7 @@ function shipPanel(){
  $('ship-stats').innerHTML=rows.map(([name,v,val,color])=>'<div class="stat-row"><span>'+name+'</span><div class="stat-track"><b style="width:'+Math.round(v*100)+'%;background:'+color+'"></b></div><strong>'+val+'</strong></div>').join('');
  scheme();
 }
-const region = i => i<=5?'SOL SYSTEM':i<=9?'OUTER SYSTEM':'KUIPER BELT';
+const region = i => route[i]?.region || (i<=5?'太阳系':i<=9?'外太阳系':'柯伊伯带');
 const restoreButton=document.createElement('button');
 restoreButton.className='sky-tool sky-restore';restoreButton.textContent='显示界面';restoreButton.hidden=true;
 $('deck').append(restoreButton);restoreButton.onclick=()=>setImmersive(false);
@@ -276,6 +282,7 @@ function notePulse(receipt){
  hud();
 }
 function observe(id){
+ if(tour.active)return;
  if(world){net.focus(id);return;}
  practiceFocus=id;C.cameraCommand(stage,'follow',id);hud();
 }
@@ -318,6 +325,10 @@ function instrumentReadings(pilots){
  });
 }
 function hud(){
+ if(tour.active){journeyHud();return;}
+ $('journey-progress').hidden=true;$('journey-caption').hidden=true;
+ $('start').hidden=false;if($('start').disabled)$('start').disabled=false;
+ const journeyButton=$('journey');if(journeyButton){journeyButton.querySelector('span').textContent='全程巡游';journeyButton.setAttribute('aria-pressed','false');journeyButton.setAttribute('aria-label','全程巡游');journeyButton.title='从地球自动巡游到史蒂文森 2-18';}
  if(lastSector!==state.index)updateSector();
  const flying=active&&!state.result;
  const pilots=roster();
@@ -378,6 +389,116 @@ function hud(){
  $('utc').textContent='UTC '+new Date().toISOString().slice(11,19);
  if(debug)$('saved').textContent='FPS '+fps+'  /  TICK '+state.tick+'  /  STATION '+(state.index+1);
 }
+function tourPilot(index,transferTo,progress){
+ const leg=transferTo!=null?L.activeLeg({index,transferTo}):null;
+ const distance=leg?.distanceKm||0;
+ return {id:tour.id,ownerId:'tour-owner',name:'巡游号',ship,phase:'playing',online:true,rank:1,
+  index,transferTo,progress,legTravelKm:distance*progress,remainingKm:distance*(1-progress),
+  speed:progress>0&&progress<1?12:0,cruiseSpeedKmS:12,boost:.35,drivePhase:'thrust',
+  simElapsed:tour.elapsed,elapsed:tour.elapsed,visitedIds:[]};
+}
+function startJourney(){
+ if(tour.active){stopJourney();return;}
+ const order=L.tourOrder||[];
+ if(order.length<2)return;
+ tour.active=true;tour.paused=false;tour.order=order.slice();tour.pos=0;tour.target=1;tour.phase='intro';tour.t=0;tour.elapsed=0;tour.progress=0;
+ tour.pilot=tourPilot(tour.order[0],tour.order[1],0);
+ C.cameraCommand(stage,'expedition');
+ blip(240,.24,220);
+ hud();
+}
+function beginJourneyLeg(nextPos){
+ if(!tour.active)return;
+ if(nextPos>=tour.order.length){finishJourney();return;}
+ const from=tour.order[tour.pos],to=tour.order[nextPos];
+ const pilot=tourPilot(from,to,0);
+ if(tour.pilot)Object.assign(tour.pilot,pilot);else tour.pilot=pilot;
+ tour.target=nextPos;tour.phase='travel';tour.t=0;tour.progress=0;
+ const leg=L.activeLeg(tour.pilot);
+ tour.duration=leg&&leg.distanceKm>L.AU*120?1000:650;
+ C.cameraCommand(stage,'leg',tour.id,{fade:false});
+ hud();
+}
+function arriveJourney(){
+ if(!tour.active)return;
+ tour.pos=tour.target;tour.phase='dwell';tour.t=0;tour.progress=1;
+ const p=tour.pilot,leg=L.activeLeg(p);
+ if(leg){p.legTravelKm=leg.distanceKm;p.remainingKm=0;p.progress=1;}
+ p.speed=0;p.drivePhase='coast';
+ tour.dwell=tour.pos>=tour.order.length-1?2400:1300;
+ blip(620,.10,140);hud();
+}
+function finishJourney(){
+ if(!tour.active)return;
+ tour.active=false;tour.paused=false;tour.phase='idle';tour.pilot=null;lastSector=-1;lastLocationKey='';
+ C.cameraCommand(stage,'expedition');
+ hud();announce('全程巡游完成 · '+tour.order.length+' 站');blip(760,.28,240);
+}
+function stopJourney(){
+ if(!tour.active)return;
+ tour.active=false;tour.paused=false;tour.phase='idle';tour.pilot=null;lastSector=-1;lastLocationKey='';
+ C.cameraCommand(stage,'expedition');
+ hud();announce('全程巡游已停止');
+}
+function tickJourney(dt){
+ if(!tour.active||tour.paused)return;
+ tour.elapsed+=dt/1000;
+ if(tour.phase==='intro'){
+  tour.t+=dt;
+  if(tour.t>=1600)beginJourneyLeg(1);
+  return;
+ }
+ if(tour.phase==='travel'){
+  tour.t+=dt;
+  const leg=tour.pilot&&L.activeLeg(tour.pilot);
+  const p=leg?Math.min(1,tour.t/tour.duration):1;
+  tour.progress=p;
+  if(leg){
+   tour.pilot.legTravelKm=leg.distanceKm*p;
+   tour.pilot.remainingKm=leg.distanceKm*(1-p);
+   tour.pilot.progress=p;
+   tour.pilot.simElapsed=tour.elapsed;
+   tour.pilot.speed=12;
+  }
+  if(p>=1)arriveJourney();
+  return;
+ }
+ if(tour.phase==='dwell'){
+  tour.t+=dt;
+  if(tour.t>=tour.dwell){
+   if(tour.pos>=tour.order.length-1)finishJourney();
+   else beginJourneyLeg(tour.pos+1);
+  }
+ }
+}
+function journeyHud(){
+ const total=tour.order.length,index=Math.min(tour.pos,total-1);
+ const current=route[tour.order[index]];
+ const travelling=tour.phase==='travel';
+ const target=route[tour.order[Math.min(index+1,total-1)]];
+ const shown=travelling?target:current;
+ const leg=tour.pilot?L.activeLeg(tour.pilot):null;
+ const distance=leg?(travelling?leg.distanceKm*(1-tour.progress):leg.distanceKm):0;
+ const progress=total>1?Math.max(0,Math.min(1,(index+(travelling?tour.progress:0))/(total-1))):0;
+ $('location').textContent=travelling?'飞往 '+shown.name:shown.name;
+ $('sector').textContent='全程巡游  /  '+pad(index+1);
+ $('leg').textContent='第 '+(index+1)+' / '+total+' 站　·　'+(travelling?lengthLabel(distance)+'　·　自动巡游':'已抵达　·　自动巡游');
+ $('journey-progress').hidden=false;$('journey-progress').querySelector('b').style.width=(progress*100)+'%';
+ $('journey-caption').hidden=false;
+ $('journey-caption').textContent=tour.phase==='intro'
+  ?'从地球出发（太阳作为航图原点），经过太阳系、13 艘人类探测器、银河系地标、卫星星系、河外星系与类星体，最终抵达 '+route[tour.order[total-1]].name+'。'
+  :(travelling?'正在前往 '+shown.name+' · '+shown.type:shown.fact);
+ $('speed').textContent=tour.paused?'暂停':travelling?'自动':'—';$('speed-unit').textContent='';
+ $('elapsed').textContent=clock(tour.elapsed);
+ $('utc').textContent='UTC '+new Date().toISOString().slice(11,19);
+ $('cam-mode').textContent='全程巡游 · '+(index+1)+'/'+total+(tour.paused?' · 暂停':'');
+ $('start').disabled=true;$('start').hidden=true;$('start-label').textContent='巡游中';
+ $('pause').hidden=false;$('pause').innerHTML=inkIcon(tour.paused?'play':'pause');
+ $('visited').textContent=pad(index+1);$('total').textContent='/ '+total;
+ $('pace-summary').textContent='自动巡航 · 完整航线';
+ $('my-pace-bar').style.width=(progress*100)+'%';$('other-pace-mark').hidden=true;
+ $('journey').querySelector('span').textContent='停止巡游';$('journey').setAttribute('aria-pressed','true');$('journey').setAttribute('aria-label','停止巡游');$('journey').title='停止全程巡游';
+}
 function start(){
  practice.launch();syncPractice();lastSector=-1;
  blip(180,.28,410);announce('引擎点火 · 点击加速追赶舰队');hud();persist();
@@ -394,6 +515,7 @@ async function remoteAction(type,design){
  finally{sending=false;}
 }
 async function mainAction(){
+ if(tour.active)return;
  if(document.querySelector('dialog[open]'))return;
  if(world){
   const type=!active||state.result?'launch':paused?'resume':'boost';
@@ -421,15 +543,20 @@ async function mainAction(){
  if(receipt){notePulse(receipt);persist();}
 }
 function pause(){
+ if(tour.active){tour.paused=!tour.paused;hud();return;}
  if(!active||state.result)return;
  if(world){remoteAction(paused?'resume':'pause');return;}
  practice.pause(!paused);syncPractice();hud();persist();
 }
+$('journey').onclick=()=>tour.active?stopJourney():startJourney();
 $('start').onclick=mainAction;$('pause').onclick=pause;$('self-camera').onclick=()=>observe(currentId());
+if($('body-back'))$('body-back').onclick=()=>C.cameraCommand(stage,'back');
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!world&&active&&!state.result){updateLocalFlight();persist();}});
 addEventListener('pagehide',()=>{updateLocalFlight();persist();});
 addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(tour.active&&e.code==='Escape'){e.preventDefault();stopJourney();return;}
+ if(e.code==='Escape'&&C.cameraInfo(stage)?.mode==='body'){e.preventDefault();C.cameraCommand(stage,'back');return;}
  if(e.code==='KeyF'||(e.code==='Escape'&&document.body.classList.contains('ui-hidden'))){if(!e.repeat)setImmersive(!document.body.classList.contains('ui-hidden'));return;}
  if(e.code==='ArrowUp' && !e.repeat){e.preventDefault();mainAction();return;}
  if(e.code==='Space'&&(!e.target.closest('button,a,input,select')||e.target.closest('#start'))){e.preventDefault();if(!e.repeat)mainAction();}
@@ -446,10 +573,15 @@ modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundin
 modal.addEventListener('close',()=>{setNav('deck');prev=performance.now();});
 function atlas(index=state.index){
  selectedStation=index;
- dialog('星际图鉴','STAR ATLAS','<p class="dialog-intro">已抵达 '+discoveries.size+' / '+route.length+' 个航点。选择天体，查阅航线档案。</p><article id="fact" class="fact-panel"></article><div class="atlas-list">'+route.map((n,i)=>'<button class="atlas-item" data-idx="'+i+'"><canvas></canvas><span><b>'+h(n.name)+'</b><small>'+h(n.en)+'</small></span><span class="stamp">'+(discoveries.has(n.name)?'✓':pad(i+1))+'</span></button>').join('')+'</div>','atlas');
+ dialog('星际图鉴','STAR ATLAS','<p class="dialog-intro">已抵达 '+discoveries.size+' / '+route.length+' 个航点。这里从太阳系一直排到已知最大的恒星；点击任意天体查阅档案。深空位置与距离参考 NASA/JPL、SIMBAD 和 Wikipedia。</p><article id="fact" class="fact-panel"></article><div class="atlas-list">'+route.map((n,i)=>'<button class="atlas-item" data-idx="'+i+'"><canvas></canvas><span><b>'+h(n.name)+'</b><small>'+h(n.en)+'</small></span><span class="stamp">'+(discoveries.has(n.name)?'✓':pad(i+1))+'</span></button>').join('')+'</div>','atlas');
  function reveal(i){
-  selectedStation=i;const n=route[i];$('fact').innerHTML='<h3>'+h(n.name)+'</h3><span class="mono">'+pad(i+1)+' / '+h(n.en.toUpperCase())+'</span><p class="fact">'+h(n.fact)+'</p><p class="fact">'+(L.legs?.[i]?'至 '+h(route[i+1].name)+' · '+h(lengthLabel(L.legs[i].distanceKm)):'远征终点')+'</p><button class="body-inspect" id="inspect-body">'+inkIcon('orbit')+'在星图中查看</button>';
-  $('inspect-body').onclick=()=>{modal.close();C.cameraCommand(stage,'body',i);};
+  selectedStation=i;const n=route[i];
+  const order=L.tourOrder||[],pos=order.indexOf(i),nextIdx=pos>=0?order[pos+1]:null,next=nextIdx!=null?route[nextIdx]:null;
+  const a=L.waypoints?.[i],b=L.waypoints?.[nextIdx];
+  const distance=a&&b?Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z):NaN;
+  const mission=n.missions?.length?'<div class="mission-block"><span>人类探测任务</span><div class="mission-chips">'+n.missions.map(m=>'<i>'+h(m)+'</i>').join('')+'</div></div>':'';
+  $('fact').innerHTML='<h3>'+h(n.name)+'</h3><span class="mono">'+pad(i+1)+' / '+h(n.en.toUpperCase())+' · '+h(n.type)+'</span><p class="fact">'+h(n.fact)+'</p>'+mission+'<p class="fact">'+(next?'下一站 '+h(next.name)+' · '+h(lengthLabel(distance)):'远征终点')+'</p><button class="body-inspect" id="inspect-body">'+inkIcon('orbit')+'在星图中查看</button>';
+  $('inspect-body').onclick=()=>{modal.close();C.cameraCommand(stage,'chart-body',i);};
   $('dlg-body').querySelectorAll('.atlas-item').forEach((b,k)=>{b.classList.toggle('here',k===i);b.setAttribute('aria-pressed',String(k===i));});
  }
  $('dlg-body').querySelectorAll('.atlas-item').forEach((b,i)=>{C.thumbnail(b.querySelector('canvas'),i);b.onclick=()=>{reveal(i);modal.scrollTop=0;};});reveal(selectedStation);
@@ -477,11 +609,13 @@ function help(){
 }
 function explainPhysics(){
  const leg=L.activeLeg(state);
+ const earth=L.waypoints.find(p=>p.name==='地球'),moon=L.waypoints.find(p=>p.name==='月球');
+ const earthMoon=earth&&moon?Math.hypot(earth.x-moon.x,earth.y-moon.y,earth.z-moon.z):NaN;
  const copy=[
- ['星图坐标','太阳是零公里航标，各站按日心距离排列。行星、月球等天体采用 JPL Horizons 在 2026 年 12 月 4 日 00:00 TDB 的位置。这一刻月球比地球更靠近太阳，地月中心相距 '+lengthLabel(L.legs[L.lunarLegIndex].distanceKm)+'。'],
+ ['星图坐标','太阳是零公里航标，太阳系各站按日心距离排列，深空天体按真实方向与远征顺序展开。行星、月球等天体采用 JPL Horizons 在 2026 年 12 月 4 日 00:00 TDB 的位置。这一刻月球比地球更靠近太阳，地月中心相距 '+lengthLabel(earthMoon)+'。'],
  ['地月飞行','默认机体的巡航设定约 1.46 km/s，由地月平均距离和阿波罗 11 号约 73 小时的转移时间折算。飞船从相对航点静止开始，加速、滑行，再制动至停靠。'],
  ['深空速度','默认深空巡航参考旅行者 1 号约 17 km/s 的日心速度。帕克探测器在近日点曾达到约 192 km/s；这一纪录来自近太阳环境，游戏将它作为深空速度的绝对上界。'],
- ['航行与观察','参考时钟按现实时间 1× 推进。航线图将各站展开在一条向外的曲线上，星位图展示固定历元的天体方位。航段里程和预计用时按三维坐标计算。模型省略公转、多体引力与燃料消耗。']
+ ['航行与观察','参考时钟按现实时间 1× 推进。远征全图按距离环与真实方位展开，太阳系星位图展示固定历元的天体方位。航段里程和预计用时按三维坐标计算。模型省略公转、多体引力与燃料消耗。']
  ];
  dialog('飞行动力学','NAVIGATION MODEL','<div class="help-grid">'+copy.map(([t,v])=>'<article><div><h3>'+t+'</h3><p>'+v+'</p></div></article>').join('')+'</div><p class="fact" style="margin-top:12px">累计已飞 '+h(lengthLabel(state.distanceKm||0))+' · 本段剩余 '+h(lengthLabel(leg?Math.max(0,leg.distanceKm-(state.legTravelKm||0)):0))+'</p>');
 }
@@ -505,12 +639,13 @@ function renderGarage(refreshImages=false) {
  for(const p of fleet){
   let row=garageRows.get(p.id);
   if(!row){
-   const node=document.createElement('button');node.type='button';node.className='garage-row';node.dataset.controlShip=p.id;
-   node.innerHTML='<span class="garage-avatar"></span><span class="garage-portrait"><canvas width="146" height="78" aria-hidden="true"></canvas></span><span class="garage-identity"><strong></strong><small></small></span><span class="garage-speed"></span><span class="garage-current"></span>';
-   row={node,hull:null,mark:null};garageRows.set(p.id,row);list.append(node);
+   const node=document.createElement('div');node.className='garage-item';
+   node.innerHTML='<button type="button" class="garage-row" data-control-ship="'+p.id+'"><span class="garage-avatar"></span><span class="garage-portrait"><canvas width="146" height="78" aria-hidden="true"></canvas></span><span class="garage-identity"><strong></strong><small></small></span><span class="garage-speed"></span><span class="garage-current"></span></button><button type="button" class="garage-delete" data-delete-ship="'+p.id+'">'+inkIcon('trash')+'</button>';
+   row={node,pick:node.querySelector('.garage-row'),del:node.querySelector('.garage-delete'),hull:null,mark:null};
+   garageRows.set(p.id,row);list.append(node);
   }
   const selected=p.id===currentId();
-  row.node.setAttribute('aria-pressed',String(selected));
+  row.pick.setAttribute('aria-pressed',String(selected));
   // Every row here is the same pilot, so the avatar identifies the owner and the name
   // stays the ship's. Username is shown where pilots are compared, not in this list.
   const owner=myProfile(), avatar=row.node.querySelector('.garage-avatar'), mark=owner?owner.avatar:-1;
@@ -520,6 +655,11 @@ function renderGarage(refreshImages=false) {
   row.node.querySelector('small').textContent=phase+' · '+(route[p.index]?.name||route[0].name)+' · #'+p.rank;
   row.node.querySelector('.garage-speed').textContent=speedLabel(p.speed||0);
   row.node.querySelector('.garage-current').textContent=selected?'当前':'操控';
+  // Keep one ship in the hangar: the fleet always needs a hull to control.
+  const onlyOne=fleet.length<=1;
+  row.del.disabled=onlyOne;
+  row.del.title=onlyOne?'至少保留一艘飞船':'删除飞船';
+  row.del.setAttribute('aria-label',(onlyOne?'至少保留一艘飞船 · ':'删除 ')+p.name);
   if(refreshImages || row.hull!==p.ship){
    row.hull=p.ship;
    const canvas=row.node.querySelector('canvas'),ctx=canvas.getContext('2d');
@@ -537,7 +677,46 @@ function switchPractice(id){
  practiceFocus=id;syncPractice();lastSector=-1;shipPanel();hud();persist();
  if(C.cameraInfo(stage)?.mode!=='solar')C.cameraCommand(stage,'follow',id);
 }
+function askDeleteShip(id){
+ const target=ownedShips().find(p=>p.id===id);
+ if(!target)return;
+ if(ownedShips().length<=1){announce('至少保留一艘飞船，可先新建再删除这艘');return;}
+ let busy=false;
+ dialog('删除飞船','RETIRE HULL','<p class="dialog-intro">删除「'+h(target.name)+'」后，它会从机库、舰队排名和星图中一并移除，本次航行进度无法恢复。</p><p class="dialog-error" id="delete-error" hidden></p><div class="dialog-actions"><button class="outline-btn" id="keep-ship">保留飞船</button><button class="burn" id="delete-ship">删除飞船</button></div>');
+ $('keep-ship').onclick=()=>modal.close();
+ $('delete-ship').onclick=async()=>{
+  if(busy)return;
+  busy=true;
+  const confirm=$('delete-ship'), error=$('delete-error');
+  confirm.disabled=true;error.hidden=true;
+  const wasCurrent=id===currentId();
+  try{
+   if(world){
+    await net.remove(id);
+    pendingDesigns.delete(id);
+   }else{
+    if(!practice.remove(id))throw new Error('至少保留一艘飞船，可先新建再删除这艘。');
+    pendingDesigns.delete(id);
+    if(wasCurrent)switchPractice(practice.current().id);
+    else{
+     if(practiceFocus===id){
+      practiceFocus=practice.current().id;
+      if(C.cameraInfo(stage)?.mode!=='solar')C.cameraCommand(stage,'follow',practiceFocus);
+     }
+     syncPractice();lastSector=-1;shipPanel();hud();persist();
+    }
+   }
+   modal.close();
+   announce('已删除 '+target.name+(wasCurrent?' · 当前操控 '+ship.name:''));
+  }catch(err){
+   busy=false;confirm.disabled=false;
+   error.textContent=err.message||'删除失败，请重试。';error.hidden=false;
+  }
+ };
+}
 $('garage-ships').onclick=e=>{
+ const remove=e.target.closest('[data-delete-ship]');
+ if(remove){if(!remove.disabled)askDeleteShip(remove.dataset.deleteShip);return;}
  const button=e.target.closest('[data-control-ship]');if(!button)return;
  const id=button.dataset.controlShip;
  if(world){if(!net.control(id))return;}else switchPractice(id);
@@ -649,14 +828,16 @@ $('change-lang').onclick=()=>{window.I18n.setLang(window.I18n.lang==='en'?'zh':'
 window.addEventListener('orbit-lang',syncLangLabel);syncLangLabel();
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{if(b.dataset.view==='atlas')atlas();if(b.dataset.view==='log')logbook();if(b.dataset.view==='deck'&&modal.open)modal.close();});
 function finish(){
+ if(tour.active)return;
  const win=state.result==='win';record(state.result);blip(win?520:190,.3,win?380:-90);
  const racers=roster().map(r=>({...r,self:r.id===currentId()})).sort((a,b)=>a.rank-b.rank);
  const rows=racers.map((r,i)=>'<div class="'+(r.self?'self':'')+'"><span>'+pad(i+1)+'　'+h(r.name)+(r.self?' · 当前飞船':r.ownerId===ownerId()?' · 我的飞船':' · 玩家')+'</span><span>'+Math.round(100*r.distance/state.totalDistance)+'%</span></div>').join('');
- dialog(win?'抵达室女座星系团':'航行窗口已关闭','MISSION REPORT','<p class="dialog-intro">'+h(ship.name)+' 已抵达'+h(route[state.index].name)+'，本次航行已归档。</p><div class="result-metrics"><div><small>航行用时</small><strong>'+state.elapsed.toFixed(2)+'s</strong></div><div><small>舰队名次</small><strong>#'+state.rank+'</strong></div><div><small>脉冲次数</small><strong>'+state.pulseCount+'</strong></div></div><div class="results-rows">'+rows+'</div><div class="dialog-actions"><button id="again" class="burn">再次发射</button><button id="result-log" class="outline-btn">航行记录</button></div>');
+ dialog(win?'抵达 '+route[state.index].name:'航行窗口已关闭','MISSION REPORT','<p class="dialog-intro">'+h(ship.name)+' 已抵达'+h(route[state.index].name)+'，本次航行已归档。</p><div class="result-metrics"><div><small>航行用时</small><strong>'+state.elapsed.toFixed(2)+'s</strong></div><div><small>舰队名次</small><strong>#'+state.rank+'</strong></div><div><small>脉冲次数</small><strong>'+state.pulseCount+'</strong></div></div><div class="results-rows">'+rows+'</div><div class="dialog-actions"><button id="again" class="burn">再次发射</button><button id="result-log" class="outline-btn">航行记录</button></div>');
  $('again').onclick=()=>{modal.close();mainAction();};$('result-log').onclick=logbook;
 }
 function updateLocalFlight(){
  if(world)return;
+ if(tour.active){practice.advance(Date.now());syncPractice();if(Date.now()-lastLocalSave>15000){lastLocalSave=Date.now();persist();}return;}
  const from=state.index, result=state.result;
  const now=Date.now();practice.advance(now);syncPractice();
  if(state.index!==from){
@@ -671,13 +852,15 @@ function frame(now){
  if(now-fpsAt>=1000){fps=Math.round(frames*1000/(now-fpsAt));frames=0;fpsAt=now;}
  const overlay=modal.open||systems.open||garage.open||!!document.querySelector('.hg-dialog[open]');
  updateLocalFlight();
+ if(!overlay)tickJourney(dt);
  if(!overlay&&(world||((!paused||!active)&&!state.result)))frameTime+=dt*.001;
  if(!overlay){
-  const camera=world?net.camera():null;
-  const pilots=roster(), focusId=world?net.focusId():practiceFocus;
+  const touring=tour.active;
+  const camera=touring?null:world?net.camera():null;
+  const pilots=touring?[tour.pilot]:roster(), focusId=touring?tour.id:world?net.focusId():practiceFocus;
   const focus=pilots.find(p=>p.id===focusId);
   C.render(stage,{...state,phase:!active?'ready':paused?'paused':state.phase,index:focus?.index??state.index,progress:focus?.progress??state.progress,time:frameTime,speed:focus?.speed??(active?state.speed:0),boost:focus?.boost??(active?state.boost:0),ship,
-   nearbyLimit,reducedMotion:reduced.matches,fleet:{selfId:currentId(),ownerId:ownerId(),pilots,focusId,profiles:world?.profiles||null,profile:myProfile(),...camera,localSimulation:!world,onSelect:observe,onCameraChange:net.setCamera}});
+   nearbyLimit,reducedMotion:reduced.matches,fleet:{selfId:touring?'tour-view':currentId(),ownerId:touring?'tour-owner':ownerId(),pilots,focusId,profiles:touring?null:world?.profiles||null,profile:touring?null:myProfile(),...(camera||{}),localSimulation:touring||!world,onSelect:touring?()=>{}:observe,onCameraChange:touring?()=>{}:net.setCamera}});
 
  }
  if(now-lastHud>180){hud();lastHud=now;}

@@ -41,26 +41,41 @@
         triangle(g,at(a,t),at(b,t),at(b,u),color);triangle(g,at(a,t),at(b,u),at(a,u),color);}
     }return g;
   }
-  function formation(id,color){
+  function formation(id,color,kind,shape){
     const r=random(31217+id),g=empty(),rgb=tint(color);
-    const rock=[2,14,16].includes(id),comet=id===8,nebula=id===19||id===15;
-    const count=rock?210:comet?600:nebula?2400:4600;
+    const rock=kind==='belt',comet=kind==='comet',nebula=kind==='nebula',region=kind==='region';
+    const quasar=kind==='quasar',blackhole=kind==='blackhole',cluster=kind==='cluster';
+    const count=rock?210:comet?600:nebula?2400:region?900:quasar?900:blackhole?1800:cluster?4600:4600;
     g.points=!rock;
     for(let i=0;i<count;i++){
       const a=r()*TAU,d=Math.pow(r(),.67),spin=d*5.5+(i%2)*Math.PI+(r()-.5)*.72;
       let p;
       if(rock)p=[Math.cos(a)*d,(r()-.5)*.48,Math.sin(a)*d*.63];
       else if(comet)p=[.43-d*1.6,(r()-.5)*d*.34+Math.sin(d*3)*.065,(r()-.5)*d*.29];
-      else if(nebula)p=[Math.cos(a)*d,(Math.sin(a*2)*d+r()*.30)*.55,(r()-.5)*d];
-      else{
+      else if(nebula){
+        if(shape==='pillars'){
+          const col=Math.floor(r()*3)-1,y=-.62+r()*1.18,taper=.055+.16*(1-(y+.62)/1.18);
+          p=[col*.32+(r()-.5)*taper,y,(r()-.5)*.18];
+        }else p=[Math.cos(a)*d,(Math.sin(a*2)*d+r()*.30)*.55,(r()-.5)*d];
+      }else if(region){
+        const rr=Math.pow(r(),.55)*.9,az=r()*TAU,el=Math.acos(r()*2-1);
+        p=[Math.cos(az)*Math.sin(el)*rr,Math.sin(az)*Math.sin(el)*rr*.55,Math.cos(el)*rr*.85];
+      }else if(quasar){
+        if(r()<.45){const dd=Math.pow(r(),2)*.12;p=[(r()*2-1)*dd,(r()*2-1)*dd,(r()*2-1)*dd];}
+        else{const side=r()<.5?-1:1,along=r()*.9,spread=(r()-.5)*.06;p=[spread,side*along,spread];}
+      }else if(blackhole){
+        const rr=.28+Math.pow(r(),.7)*.72;p=[Math.cos(a)*rr,(r()-.5)*.05,Math.sin(a)*rr];
+      }else if(cluster){
         p=[Math.cos(spin)*d,Math.sin(spin)*d*.39+(r()-.5)*.035,Math.sin(spin)*d*.86];
-        if(id>=24){const k=r()<.50?0:1+Math.floor(r()*16),az=k*2.399,rr=Math.sqrt(k/17)*.92,scale=k===0?.48:.07+.046*(k%3);
-          const spheroid=(id===27&&k===0)||k%3===1;
-          if(spheroid||r()<.29){
-            const rr2=r()**1.85*scale,az2=r()*TAU,el=Math.acos(r()*2-1);
-            p=[Math.cos(az2)*Math.sin(el)*rr2,Math.sin(az2)*Math.sin(el)*rr2*.63,Math.cos(el)*rr2*.85];
-          }else{const angle=k*1.23,px=p[0],py=p[1];p=[Math.cos(angle)*px-Math.sin(angle)*py,Math.sin(angle)*px+Math.cos(angle)*py,p[2]].map(v=>v*scale);}
-          p[0]+=Math.cos(az)*rr;p[1]+=Math.sin(az)*rr*.67;p[2]+=Math.sin(az*3)*rr*.51;}
+        const k=r()<.50?0:1+Math.floor(r()*16),az=k*2.399,rr=Math.sqrt(k/17)*.92,scale=k===0?.48:.07+.046*(k%3);
+        const spheroid=k%3===1;
+        if(spheroid||r()<.29){
+          const rr2=r()**1.85*scale,az2=r()*TAU,el=Math.acos(r()*2-1);
+          p=[Math.cos(az2)*Math.sin(el)*rr2,Math.sin(az2)*Math.sin(el)*rr2*.63,Math.cos(el)*rr2*.85];
+        }else{const angle=k*1.23,px=p[0],py=p[1];p=[Math.cos(angle)*px-Math.sin(angle)*py,Math.sin(angle)*px+Math.cos(angle)*py,p[2]].map(v=>v*scale);}
+        p[0]+=Math.cos(az)*rr;p[1]+=Math.sin(az)*rr*.67;p[2]+=Math.sin(az*3)*rr*.51;
+      }else{
+        p=[Math.cos(spin)*d,Math.sin(spin)*d*.39+(r()-.5)*.035,Math.sin(spin)*d*.86];
       }
       const sz=(.004+r()**4*.071),light=.57+r()*.49;
       const col=rgb.map((v,k)=>Math.min(1,v*light+(i%8===0?(k===2?.14:.10):0)));
@@ -68,6 +83,31 @@
       const pts=[[sz,0,0],[-sz,0,0],[0,sz*.64,0],[0,-sz*.68,0],[0,0,sz*.82],[0,0,-sz*.94]].map(v=>v.map((n,k)=>n+p[k]));
       for(const [a,b,c] of [[0,2,4],[2,1,4],[1,3,4],[3,0,4],[0,5,2],[2,5,1],[1,5,3],[3,5,0]])triangle(g,pts[a],pts[b],pts[c],col);
     }return g;
+  }
+  function prism(g,cx,cy,cz,hx,hy,hz,color){
+    const v=[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]].map(([x,y,z])=>[cx+x,cy+y,cz+z]);
+    const faces=[[0,1,2],[0,2,3],[4,6,5],[4,7,6],[0,4,5],[0,5,1],[1,5,6],[1,6,2],[2,6,7],[2,7,3],[3,7,4],[3,4,0]];
+    for(const [a,b,c] of faces)triangle(g,v[a],v[b],v[c],color);
+  }
+  function probeMesh(){
+    return geo('probe',()=>{
+      const g=empty();
+      prism(g,0,0,0,.15,.10,.12,[.74,.70,.58]);
+      prism(g,-.38,0,0,.26,.018,.13,[.17,.30,.45]);
+      prism(g,.38,0,0,.26,.018,.13,[.17,.30,.45]);
+      prism(g,0,.19,.06,.10,.014,.10,[.82,.87,.88]);
+      return g;
+    });
+  }
+  function kindOf(id){
+    if(id===28||(id>=17&&id<=18))return 'star';
+    if(id===19)return 'nebula';
+    if(id===15||id===24)return 'region';
+    if([2,14,16].includes(id))return 'belt';
+    if(id===8)return 'comet';
+    if(id>=20&&id<=23)return 'galaxy';
+    if(id>=25&&id<=27)return 'cluster';
+    return 'planet';
   }
   const vert=`attribute vec3 pos,col,norm;attribute vec2 uv;
   uniform vec3 center;uniform mat3 basis;uniform float radius,focal,dpr,kind;
@@ -138,12 +178,17 @@
     const list=[];
     for(const o of items){
       if(o.ship){list.push({...o,g:shipMesh(o.ship),kind:1,id:-1,color:[1,1,1],art:o.ship.artUrl});continue;}
-      const i=o.id,rgb=tint(o.color);
-      if([2,8,14,15,16,19].includes(i)||(i>=20&&i<=27)){
-        list.push({...o,g:geo('formation'+i,()=>formation(i,o.color)),kind:[2,14,16].includes(i)?1:3,color:[1,1,1]});
+      const kind=o.kind||kindOf(o.id),shape=o.shape||'',rgb=tint(o.color);
+      if(kind==='blackhole'){
+        list.push({...o,g:sphere(),kind:0,color:[.015,.017,.025]});
+        list.push({...o,g:geo('formation'+o.id,()=>formation(o.id,o.color,kind,shape)),kind:3,color:[1,1,1]});
+      }else if(kind==='probe'){
+        list.push({...o,g:probeMesh(),kind:1,color:rgb});
+      }else if(['nebula','galaxy','cluster','quasar','region','belt','comet'].includes(kind)){
+        list.push({...o,g:geo('formation'+o.id,()=>formation(o.id,o.color,kind,shape)),kind:kind==='belt'?1:3,color:[1,1,1]});
       }else{
-        list.push({...o,g:sphere(),kind:i===17||i===18?2:0,color:(i===0||i===1)?[1,1,1]:rgb});
-        if(i===10)list.push({...o,g:geo('ring',rings),kind:1,color:[1,1,1]});
+        list.push({...o,g:sphere(),kind:kind==='star'&&o.id!==28?2:0,color:(o.id===0||o.id===1)?[1,1,1]:rgb});
+        if(o.id===10)list.push({...o,g:geo('ring',rings),kind:1,color:[1,1,1]});
       }
     }return list;
   }

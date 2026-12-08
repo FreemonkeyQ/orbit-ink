@@ -16,7 +16,7 @@ const port = Number(process.env.PORT || 4173);
 const publicOrigin = process.env.ORBIT_PUBLIC_ORIGIN ? new URL(process.env.ORBIT_PUBLIC_ORIGIN).origin : '';
 const timeoutMs = 20000;
 const bodyLimit = 196608;
-const files = new Set(('index.html client.js rules.js logic.js cosmos.js solar-map.js solar-bodies.js solar-geometry.js universe3d.js ship3d.js hull.js hangar.js icons.js avatars.js i18n.js style.css hangar.css ' +
+const files = new Set(('index.html client.js rules.js logic.js cosmos.js expedition-map.js solar-map.js solar-bodies.js solar-geometry.js universe3d.js ship3d.js hull.js hangar.js icons.js avatars.js i18n.js style.css hangar.css ' +
   'practice-fleet.js instruments.css fleet.js fleet.css network.js multiplayer.js multiplayer.css').split(' '));
 const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.jpg':'image/jpeg',

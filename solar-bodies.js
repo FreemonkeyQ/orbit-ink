@@ -7,12 +7,66 @@
     venus:   {color:[238,207,149], seed:19, air:'#f4c68c'},
     earth:   {color:[70,140,185], seed:31, map:'earth', lon:.30, lat:.18, tilt:-.15, air:'#67b9ff'},
     moon:    {color:[175,172,164], seed:43, map:'moon', lon:.02, lat:.03, tilt:.09},
-    mars:    {color:[197,118,79], seed:67, map:'mars', lon:-.60, lat:.10, tilt:-.15, air:'#efac79'},
-    jupiter: {color:[202,163,131], seed:73, map:'jupiter', lon:-1.75, lat:.07, tilt:.08},
-    saturn:  {color:[221,193,146], seed:83, map:'saturn', lon:.20, lat:.12, tilt:-.31},
-    uranus:  {color:[167,218,219], seed:101, air:'#a8e3e8'},
-    neptune: {color:[108,164,202], seed:113, air:'#85c6f1'},
-    pluto:   {color:[178,147,128], seed:131}
+    mars:    {color:[197,118,79], seed:67, map:'mars', lon:-.60, lat:.10, tilt:-.15, air:'#efac79',
+      moonTilt:-.14, moonOpen:.48, moons:[
+        {name:'火卫一', key:'phobos', orbit:1.72, size:.040, color:'#b9a38d', period:12, phase:.4},
+        {name:'火卫二', key:'deimos', orbit:2.30, size:.031, color:'#a99a89', period:20, phase:2.1}
+      ]},
+    jupiter: {color:[202,163,131], seed:73, map:'jupiter', lon:-1.75, lat:.07, tilt:.08,
+      ring:{inner:1.26, outer:1.54, open:.20, tilt:-.10, alpha:.10, color:'#b9aa92', bands:3},
+      moonTilt:-.10, moonOpen:.40, moons:[
+        {name:'伊奥', key:'io', orbit:1.55, size:.070, color:'#e7d27a', period:22, phase:.2},
+        {name:'欧罗巴', key:'europa', orbit:1.95, size:.064, color:'#d8cbb2', period:34, phase:1.5},
+        {name:'盖尼米德', key:'ganymede', orbit:2.40, size:.098, color:'#b7a58c', period:48, phase:3.1},
+        {name:'卡利斯托', key:'callisto', orbit:2.92, size:.088, color:'#8e8276', period:68, phase:4.6}
+      ]},
+    saturn:  {color:[221,193,146], seed:83, map:'saturn', lon:.20, lat:.12, tilt:-.31,
+      moonTilt:-.26, moonOpen:.42, moons:[
+        {name:'恩克拉多斯', key:'enceladus', orbit:2.45, size:.043, color:'#e7ece8', period:18, phase:.8},
+        {name:'瑞亚', key:'rhea', orbit:2.75, size:.058, color:'#cfc7b7', period:28, phase:2.0},
+        {name:'泰坦', key:'titan', orbit:3.05, size:.092, color:'#d7a35c', period:42, phase:3.4},
+        {name:'伊阿珀托斯', key:'iapetus', orbit:3.45, size:.050, color:'#a9a295', period:70, phase:5.1}
+      ]},
+    uranus:  {color:[167,218,219], seed:101, air:'#a8e3e8',
+      ring:{inner:1.58, outer:2.02, open:.20, tilt:1.36, alpha:.20, color:'#a9dfe4', bands:4},
+      moonTilt:1.36, moonOpen:.32, moons:[
+        {name:'米兰达', key:'miranda', orbit:2.15, size:.034, color:'#c7d8d8', period:16, phase:.6},
+        {name:'艾瑞尔', key:'ariel', orbit:2.45, size:.045, color:'#cdd9d7', period:24, phase:1.7},
+        {name:'乌姆柏里厄尔', key:'umbriel', orbit:2.75, size:.045, color:'#aebdbd', period:32, phase:2.8},
+        {name:'泰坦尼亚', key:'titania', orbit:3.05, size:.055, color:'#d1dcda', period:44, phase:4.0},
+        {name:'奥伯龙', key:'oberon', orbit:3.35, size:.055, color:'#c4cecd', period:56, phase:5.3}
+      ]},
+    neptune: {color:[108,164,202], seed:113, air:'#85c6f1',
+      ring:{inner:1.66, outer:1.98, open:.22, tilt:-.32, alpha:.11, color:'#8fc3e0', bands:3},
+      moonTilt:-.30, moonOpen:.40, moons:[
+        {name:'特里同', key:'triton', orbit:2.15, size:.072, color:'#d8ded8', period:26, phase:.5},
+        {name:'普罗透斯', key:'proteus', orbit:2.55, size:.040, color:'#aeb7b3', period:38, phase:2.2},
+        {name:'涅瑞伊得', key:'nereid', orbit:3.00, size:.030, color:'#9fa9a6', period:62, phase:4.1}
+      ]},
+    pluto:   {color:[178,147,128], seed:131,
+      moonTilt:-.18, moonOpen:.44, moons:[
+        {name:'卡戎', key:'charon', orbit:2.15, size:.155, color:'#c2b8ab', period:42, phase:1.1}
+      ]},
+    // Moon surfaces reuse the same sphere renderer as the planets.
+    phobos:{color:[150,136,120],seed:141,crater:true},
+    deimos:{color:[132,120,106],seed:151,crater:true},
+    io:{color:[226,205,120],seed:161,style:'spots'},
+    europa:{color:[222,214,196],seed:171,style:'cracks'},
+    ganymede:{color:[176,160,140],seed:181,crater:true},
+    callisto:{color:[122,110,98],seed:191,crater:true},
+    enceladus:{color:[232,238,236],seed:201,style:'ice'},
+    rhea:{color:[200,190,176],seed:211,crater:true},
+    titan:{color:[214,160,88],seed:221,style:'haze'},
+    iapetus:{color:[150,142,132],seed:231,crater:true},
+    miranda:{color:[196,200,200],seed:241,style:'ice'},
+    ariel:{color:[198,206,206],seed:251,crater:true},
+    umbriel:{color:[146,156,158],seed:261,crater:true},
+    titania:{color:[200,208,206],seed:271,crater:true},
+    oberon:{color:[178,186,186],seed:281,crater:true},
+    triton:{color:[214,222,218],seed:291,style:'ice'},
+    proteus:{color:[160,168,166],seed:301,crater:true},
+    nereid:{color:[150,158,156],seed:311,crater:true},
+    charon:{color:[176,168,158],seed:321,crater:true}
   };
   const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
   const mix=(a,b,t)=>a+(b-a)*t;
@@ -33,7 +87,7 @@
   }
   function tier(ctx,r){
     const t=ctx.getTransform(),px=r*2*Math.max(1,Math.min(2.5,Math.hypot(t.a,t.b),Math.hypot(t.c,t.d)));
-    return px<=42?48:px<=85?96:px<=152?168:px<=255?272:416;
+    return px<=42?48:px<=85?96:px<=152?168:px<=255?272:px<=416?416:px<=700?640:px<=1100?900:1280;
   }
   const scriptSource=document.currentScript?.src||document.baseURI;
   for(const [key,body] of Object.entries(config)){
@@ -100,6 +154,18 @@
       const land=clamp((broad+.25*(mid-.5)-.46)*12);
       const cloud=clamp((mid*.45+noise(xx*8+yy*3,yy*11)*.55-.54)*3.4);
       base=[mix(mix(41,130,land),232,cloud),mix(mix(94,140,land),235,cloud),mix(mix(152,99,land),229,cloud)];
+    }else if(body.style==='spots'){
+      const spots=clamp((noise(xx*9+seed,yy*9+seed)-.58)*9);
+      base=[mix(base[0],92,spots*.7),mix(base[1],58,spots*.7),mix(base[2],34,spots*.7)];
+      k=.82+.30*broad+.16*mid+.10*detail;
+    }else if(body.style==='cracks'){
+      const crack=clamp(1-Math.abs(noise(xx*7+seed,yy*7)-.5)*26);
+      base=[mix(base[0],168,crack*.75),mix(base[1],150,crack*.75),mix(base[2],128,crack*.75)];
+      k=.90+.14*broad+.08*mid+.06*detail;
+    }else if(body.style==='ice'){
+      k=.92+.10*broad+.06*mid+.04*detail;
+    }else if(body.style==='haze'){
+      k=.90+.06*(.5+.5*Math.sin(y*9+seed))+.05*broad+.03*detail;
     }else k=.67+.39*broad+.22*mid+.12*detail;
     return [base[0]*k,base[1]*k,base[2]*k];
   }
@@ -145,7 +211,7 @@
       data[offset]=rgb[0];data[offset+1]=rgb[1];data[offset+2]=rgb[2];data[offset+3]=255*clamp((1-Math.sqrt(d))*n*.5+.46);
     }
     g.putImageData(pixels,0,0);
-    if(key==='mercury'||(key==='moon'&&!body.pixels))craters(g,n,body.seed);
+    if(key==='mercury'||((key==='moon'||body?.crater)&&!body?.pixels))craters(g,n,body.seed);
     levels.set(n,c);return c;
   }
   // Rotation in radians per second. Gas giants turn faster than rocky worlds. The animated
@@ -173,7 +239,7 @@
       data[offset]=rgb[0];data[offset+1]=rgb[1];data[offset+2]=rgb[2];data[offset+3]=255*clamp((1-Math.sqrt(d))*size*.5+.46);
     }
     g.putImageData(pixels,0,0);
-    if(key==='mercury'||(key==='moon'&&!body.pixels)){
+    if(key==='mercury'||((key==='moon'||body?.crater)&&!body?.pixels)){
       g.save();g.translate(size/2,size/2);g.rotate(-phase);g.translate(-size/2,-size/2);craters(g,size,body.seed);g.restore();
     }
     live.set(key,{canvas:c,size,stamp});
@@ -261,7 +327,57 @@
     }
     coronas.set(tierSize,c);return c;
   }
-  function draw(ctx,key,x,y,r,sunAngle,timeSeconds){
+  function faintRing(ctx,r,spec){
+    if(!spec||!(r>2))return;
+    ctx.save();ctx.rotate(spec.tilt||-.1);
+    ctx.globalAlpha=spec.alpha??.12;
+    ctx.strokeStyle=spec.color||'#b8c8d0';
+    const bands=Math.max(1,spec.bands||3);
+    for(let i=0;i<bands;i++){
+      const t=bands===1?0:i/(bands-1);
+      const rr=r*(spec.inner+(spec.outer-spec.inner)*t);
+      ctx.lineWidth=Math.max(.35,r*.0055);
+      ctx.beginPath();ctx.ellipse(0,0,rr,rr*(spec.open||.24),0,0,tau);ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawMoons(ctx,key,x,y,r,sunAngle,timeSeconds,options){
+    const body=config[key],list=options.moonList||body?.moons;
+    if(!list?.length||!(r>3.5))return;
+    const tilt=body.moonTilt??-.2,open=body.moonOpen??.4;
+    const ct=Math.cos(tilt),st=Math.sin(tilt);
+    const showOrbits=options.orbits??(r>120);
+    const showLabels=options.labels??(r>130);
+    const moonScale=options.moonScale??1;
+    ctx.save();
+    if(showOrbits){
+      ctx.strokeStyle='rgba(170,202,212,.13)';ctx.lineWidth=Math.max(.35,r*.004);
+      ctx.save();ctx.translate(x,y);ctx.rotate(tilt);
+      for(const moon of list){const orbit=r*moon.orbit;ctx.beginPath();ctx.ellipse(0,0,orbit,orbit*open,0,0,tau);ctx.stroke();}
+      ctx.restore();
+    }
+    for(const moon of list){
+      const phase=(moon.phase||0)+(timeSeconds||0)/Math.max(4,moon.period||30)*tau;
+      const ox=Math.cos(phase)*r*moon.orbit,oy=Math.sin(phase)*r*moon.orbit*open;
+      const mx=x+ox*ct-oy*st,my=y+ox*st+oy*ct;
+      const mr=Math.max(.55*moonScale,r*moon.size*moonScale);
+      if(moon.key&&Object.hasOwn(config,moon.key)){
+        draw(ctx,moon.key,mx,my,mr,sunAngle,timeSeconds,{moons:false});
+      }else{
+        const g=ctx.createRadialGradient(mx-mr*.35,my-mr*.35,mr*.08,mx,my,mr*1.15);
+        g.addColorStop(0,'#fff8ea');g.addColorStop(.30,moon.color||'#c9c2b5');g.addColorStop(.72,moon.color||'#9b9488');g.addColorStop(1,'#151a22');
+        ctx.fillStyle=g;ctx.beginPath();ctx.arc(mx,my,mr,0,tau);ctx.fill();
+      }
+      if(showLabels){
+        const font=Math.max(9,Math.min(12,r*.032))+'px system-ui';
+        ctx.font=font;ctx.textAlign='left';ctx.textBaseline='middle';
+        ctx.lineWidth=3;ctx.strokeStyle='#07111de8';ctx.strokeText(moon.name,mx+mr+3,my-2);
+        ctx.fillStyle='rgba(210,228,233,.9)';ctx.fillText(moon.name,mx+mr+3,my-2);
+      }
+    }
+    ctx.restore();
+  }
+  function draw(ctx,key,x,y,r,sunAngle,timeSeconds,options={}){
     if(!ctx||!(r>0)||!Number.isFinite(r)||!Number.isFinite(x)||!Number.isFinite(y))return;
     if(key!=='sun'&&!Object.hasOwn(config,key))return;
     const n=tier(ctx,r),angle=Number.isFinite(sunAngle)?sunAngle:0,t=Number.isFinite(timeSeconds)?timeSeconds:0;
@@ -289,8 +405,10 @@
         ctx.beginPath();ctx.arc(0,0,r*.993,-1.14,1.14);ctx.stroke();
       }
       ctx.restore();
-      if(key==='saturn')ctx.drawImage(ringPlate(n,angle),-2.28*r,-2.28*r,4.56*r,4.56*r);
+      if(key==='saturn'&&options.ring!==false)ctx.drawImage(ringPlate(n,angle),-2.28*r,-2.28*r,4.56*r,4.56*r);
+      else if(config[key]?.ring&&options.ring!==false)faintRing(ctx,r,config[key].ring);
     }
+    if(options.moons!==false)drawMoons(ctx,key,0,0,r,angle,clock,options);
     ctx.restore();
   }
   function drawCorona(ctx,x,y,r,t){
