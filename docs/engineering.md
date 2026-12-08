@@ -20,7 +20,7 @@
 | 实际飞的是哪一段 | `activeLeg(state)` 返回 `from/to` 索引、`unit`、`distanceKm`、`startKm`。终点无下一段。相对论积分按 km、km/s、秒推进，`acceleration` 单位 m/s²。用 `estimatedArrivalSeconds(state)`、`profileIndex(state)` 和 `compareTravel(a,b)` 复用实际规则 |
 | 时钟、联网、持久化 | `server.mjs` 处理 HTTP、SSE、身份、动作、时钟和快照。`fleet.js` 负责重连、基线、操作队列与镜头追踪。`practice-fleet.js` 负责离线机库与跨标签页同步 |
 | 手绘、精绘与装配 | `hangar.js` 的 `Hangar.stats(ship)` 将笔画换算为机型参数；服务端会校验笔迹并重新计算。`ai-art.mjs` 提供 `/api/fleet/art/` 的配置、生成、查询、图片与成品归属校验。精绘和原始几何的关系见[精绘说明](ai-art.md) |
-| 界面、相机、地图 | `index.html` 给出脚本加载顺序。`client.js` 连接 HUD、机库、仪表、图鉴与操作，`cosmos.js` 负责相机、距离和投影。`solar-map.js` 绘制航线示意和星位图，`solar-geometry.js` 提供固定历元的物理投影，`solar-bodies.js` 绘制天体。`universe3d.js`、`ship3d.js` 负责三维场景与船体 |
+| 界面、相机、地图 | `index.html` 给出脚本加载顺序。`client.js` 连接 HUD、机库、仪表、图鉴与操作，`cosmos.js` 负责目录、相机、点击与层级，`expedition-map.js` 绘制统一航图（距离半径、体积、线条、语义缩放、聚焦层），`solar-bodies.js` 绘制行星与卫星球面贴图。星体数据、画面与视角的硬约束见[星图设计约束](star-chart-design.md) |
 
 航点名称同时作为持久标识。`index` 是实际出发站，`nextIndex` 是实际目的地。旧船可以跨站或逆向，用 `activeLeg(state)` 取段，用 `visitedIds` 取真实已访站。摄像机放大、外旋示意与飞船标记尺寸只改变显示。真实里程与近邻测量须使用物理数据。[动力学与数据出处](physics.md)
 

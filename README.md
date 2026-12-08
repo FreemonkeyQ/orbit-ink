@@ -102,6 +102,7 @@ server. See [docs/cloudflare.md](docs/cloudflare.md).
 
 | Document | Contents |
 | --- | --- |
+| [docs/star-chart-design.md](docs/star-chart-design.md) | Hard constraints for star data, chart visuals, views and semantic zoom |
 | [docs/physics.md](docs/physics.md) | Ephemeris, units, the flight model and its sources |
 | [docs/engineering.md](docs/engineering.md) | Architecture, the two-file physics rule, saves, isolated testing |
 | [docs/ai-art.md](docs/ai-art.md) | AI refinement workflow, providers and quota |

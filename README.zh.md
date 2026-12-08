@@ -89,6 +89,7 @@ Worker 在配置 `CF_AI_TOKEN` 后用 Workers AI 精绘，其余功能（含物�
 
 | 文档 | 内容 |
 | --- | --- |
+| [docs/star-chart-design.md](docs/star-chart-design.md) | 星体数据、画面、视角与语义缩放的硬约束 |
 | [docs/physics.md](docs/physics.md) | 星历、单位、飞行模型与数据来源 |
 | [docs/engineering.md](docs/engineering.md) | 架构、物理双文件规则、存档、隔离测试 |
 | [docs/ai-art.md](docs/ai-art.md) | AI 精绘工作流、供应商与额度 |
