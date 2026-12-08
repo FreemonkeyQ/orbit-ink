@@ -13,7 +13,7 @@
 }());
 </script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#070e1b">
-<title>星际手稿 · Orbit Ink</title><meta name="description" content="Draw a spaceship and fly it from Earth through the solar system, the Milky Way and the Virgo Cluster to the largest known star, in a shared sky. Open source, zero dependencies."><meta property="og:type" content="website"><meta property="og:title" content="Orbit Ink · Draw a spaceship, fly it to the largest known star"><meta property="og:description" content="Your drawing decides how fast it flies. 92 waypoints from the solar system to the largest known star, real distances, real time, one shared sky."><meta property="og:image" content="https://freemonkeyq.github.io/orbit-ink/docs/social-preview.png"><meta property="og:url" content="https://freemonkeyq.github.io/orbit-ink/"><meta name="twitter:card" content="summary_large_image"><link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="fleet.css">
+<title>星际手稿 · Orbit Ink</title><meta name="description" content="Draw a spaceship and explore the solar system, observed galaxies and candidate giant stars, with source-linked astronomy dossiers. Open source, zero dependencies."><meta property="og:type" content="website"><meta property="og:title" content="Orbit Ink · Draw a spaceship, explore the observed sky"><meta property="og:description" content="101 waypoints, 70 deep-sky dossiers and observed images. A shared top-down chart, rotatable local structure models, and real-time flight."><meta property="og:image" content="https://freemonkeyq.github.io/orbit-ink/docs/social-preview.png"><meta property="og:url" content="https://freemonkeyq.github.io/orbit-ink/"><meta name="twitter:card" content="summary_large_image"><link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="fleet.css">
 </head>
 <body class="flight-home">
 <main id="game" aria-label="星际手稿 · 2.5D 共享星图">
@@ -35,6 +35,8 @@
   <aside id="sky-leaderboard" class="sky-leaderboard" aria-label="共享空域排行榜" hidden></aside>
   <button id="self-camera" class="look-self" hidden>回到我的飞船</button>
   <button id="body-back" class="body-back" title="返回上一视角（Esc）" hidden><i data-i="undo"></i><span>返回</span></button>
+   <div id="deep-presets" class="deep-presets" hidden aria-label="当前天体观察角度"><button data-view="top">俯视</button><button data-view="oblique">斜视</button><button data-view="side">侧视</button></div>
+   <aside id="celestial-dossier" class="celestial-dossier" aria-label="当前天体观测档案" hidden></aside>
   <div class="flight-hud">
    <div class="hud-destination"><div class="loc-label"><i data-i="locator"></i><span id="sector">SOL SYSTEM</span></div>
     <h1 id="location">太阳</h1><div class="hud-course"><span id="leg">前往水星</span><span id="arrival" class="arrival" role="status"></span></div>
@@ -123,7 +125,7 @@
      <div><dt>船上经过时间</dt><dd id="proper-time">0 s</dd></div>
      <div><dt>时钟速率</dt><dd id="warp-rate">—</dd></div>
      <div><dt>引擎能量</dt><dd id="energy-value">100%</dd></div>
-     <div><dt>已抵达航点</dt><dd><span id="visited">01</span> <small id="total">/ 92</small></dd></div>
+     <div><dt>已抵达航点</dt><dd><span id="visited">01</span> <small id="total">/ 101</small></dd></div>
      <div><dt>舰队排名</dt><dd><span id="rank">—</span> <small id="rank-total"></small></dd></div>
     </dl>
     <div class="instrument-links"><button type="button" class="text-btn" id="physical-help">物理模型<i data-i="help"></i></button><button type="button" class="text-btn" id="all-route">航点目录<i data-i="arrow"></i></button></div>
@@ -152,7 +154,8 @@
   </div>
  </div>
 </dialog>
-<dialog id="utility-dialog" class="utility-dialog"><div class="dialog-header"><div><span id="dlg-en" class="mission-tag"></span><h2 id="dlg-title"></h2></div><button id="dlg-close" class="icon-btn" aria-label="关闭"><i data-i="close"></i></button></div><div id="dlg-body"></div></dialog>
+<dialog id="utility-dialog" class="utility-dialog" aria-labelledby="dlg-title"><div class="dialog-header"><div><span id="dlg-en" class="mission-tag"></span><h2 id="dlg-title"></h2></div><button id="dlg-close" class="icon-btn" aria-label="关闭"><i data-i="close"></i></button></div><div id="dlg-body"></div></dialog>
+<dialog id="celestial-image-dialog" class="celestial-image-dialog" aria-labelledby="celestial-image-title"><header><h2 id="celestial-image-title">观测影像</h2><button type="button" data-close aria-label="关闭观测影像" autofocus>关闭</button></header><figure><img alt=""><figcaption></figcaption></figure></dialog>
 <div class="sr" id="announce" role="status"></div>
-<script src="icons.js"></script><script src="rules.js"></script><script src="ship3d.js"></script><script src="hull.js"></script><script src="hangar.js"></script><script src="universe3d.js"></script><script src="solar-geometry.js"></script><script src="solar-bodies.js"></script><script src="solar-map.js"></script><script src="cosmos.js"></script><script src="expedition-map.js"></script><script src="fleet.js"></script><script src="practice-fleet.js"></script><script src="avatars.js"></script><script src="i18n.js"></script><script src="client.js"></script>
+<script src="icons.js"></script><script src="rules.js"></script><script src="ship3d.js"></script><script src="hull.js"></script><script src="hangar.js"></script><script src="universe3d.js"></script><script src="solar-geometry.js"></script><script src="solar-bodies.js"></script><script src="solar-map.js"></script><script src="deep-data.js"></script><script src="cosmos.js"></script><script src="deep-system.js"></script><script src="deep-view.js"></script><script src="expedition-map.js"></script><script src="fleet.js"></script><script src="practice-fleet.js"></script><script src="avatars.js"></script><script src="i18n.js"></script><script src="celestial-ui.js"></script><script src="client.js"></script>
 </body></html>

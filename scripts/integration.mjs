@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,5 +80,24 @@ try {
   await stopped;
 }
 
-assert.equal(JSON.parse(await readFile(join(dir, 'fleet.json'), 'utf8')).version, 5);
-console.log('OK: two accounts, one ship, 10 pulses once, owner-only retire. Test data:', dir);
+const stored=JSON.parse(await readFile(join(dir, 'fleet.json'), 'utf8'));
+assert.equal(stored.version,5);
+const logicSource=await readFile(join(root,'logic.js'),'utf8');
+const rules=await import('data:text/javascript;base64,'+Buffer.from(logicSource).toString('base64'));
+const migrationDir=await mkdtemp(join(tmpdir(),'orbit-migration-'));
+const old=rules.setup({tick:0},['migration-vessel']);
+Object.assign(old,{physicsVersion:7,index:33,transferTo:34,progress:.5,legTravelKm:100,legDistanceKm:200,pulseBonusKmS:.4,phase:'paused',visitedIds:['比邻星'],rivals:[]});
+const fixture={...stored,savedAt:Date.now(),pilots:[{id:'migration-vessel',ownerId:stored.owners[0].id,ship:{type:'falcon',name:'迁移测试船',strokes:[]},state:old,phase:'paused',boostReceipts:[]}]};
+await writeFile(join(migrationDir,'fleet.json'),JSON.stringify(fixture));
+const migratedServer=spawn(process.execPath,[join(root,'server.mjs')],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',ORBIT_PUBLIC_ORIGIN:'',ORBIT_DATA_DIR:migrationDir,ORBIT_ART_PROVIDER:'off'}});
+const migratedStop=once(migratedServer,'exit');migratedServer.stderr.pipe(process.stderr);
+try{
+ const [chunk]=await Promise.race([once(migratedServer.stdout,'data'),migratedStop.then(()=>{throw Error('迁移服务未启动');})]);
+ const migratedPort=String(chunk).match(/localhost:(\d+)/)[1];
+ const res=await fetch('http://127.0.0.1:'+migratedPort+'/api/fleet/world');assert.equal(res.status,200);
+ const {world}=await res.json();const vessel=world.pilots.find(p=>p.id==='migration-vessel');
+ assert.ok(vessel,'v7 vessel retained');assert.equal(vessel.phase,'paused');assert.equal(world.physicsVersion,8);
+ assert.equal(rules.waypoints[vessel.index].name,'巴纳德星');assert.equal(rules.waypoints[vessel.transferTo].name,'天狼星');
+ assert.equal(vessel.progress,.5);assert.equal(vessel.pulseBonusKmS,.4);
+}finally{migratedServer.kill('SIGTERM');await migratedStop;}
+console.log('OK: two accounts, owner-only actions, idempotent pulses, persisted v7 vessel restart/migration. Test data:',dir,migrationDir);

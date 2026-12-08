@@ -143,11 +143,29 @@
     ['J0529-4351','J0529-4351','类星体','#b3c8ff','J0529-4351 距地球约 120 亿光年，中心黑洞每年吞噬约 370 倍太阳质量的物质，是已知增长最快的黑洞。',{kind:'quasar',radiusKm:1.4e13,display:9,region:'可观测宇宙'}],
     ['GN-z11','GN-z11','早期星系','#aebdf0','GN-z11 的光行距离约 134 亿年，来自宇宙大爆炸后约 4 亿年；韦布望远镜正在揭示它内部的年轻恒星。',{kind:'galaxy',shape:'irregular',radiusKm:4.7e16,display:7,region:'可观测宇宙'}]
   ];
-  const newRecords=[...probeRecords,...starRecords,...nebulaRecords,...satelliteRecords,...galaxyRecords,...quasarRecords];
+  const frontierRecords=[
+    ['TRAPPIST-1','TRAPPIST-1','恒星系统','#e97854','距地球约 40.7 光年，七颗地球大小行星围绕一颗超冷红矮星；e、f、g 位于宜居带，是 JWST 重点观测目标。',{kind:'star',shape:'dwarf',radiusKm:84000,display:6,region:'银河系'}],
+    ['飞马座51','51 Pegasi','恒星系统','#ffe0b0','距地球约 50.9 光年；1995 年在这里发现首颗绕类太阳恒星的系外行星 51 Peg b，2019 年获诺贝尔物理学奖。',{kind:'star',shape:'main',radiusKm:772000,display:7,region:'银河系'}],
+    ['巨蟹座55','55 Cancri','恒星系统','#ffe2b4','距地球约 41 光年，已知 5 颗行星；e 是熔岩超级地球，JWST 曾探测到其可能的大气信号。',{kind:'star',shape:'main',radiusKm:800000,display:7,region:'银河系'}],
+    ['波江座ε','Epsilon Eridani','恒星系统','#ffd59a','距地球约 10.5 光年；一颗确认巨行星与两条尘埃带，年轻恒星系统，是研究行星形成早期的近邻实验室。',{kind:'star',shape:'main',radiusKm:584000,display:6,region:'银河系'}],
+    ['开普勒-90','Kepler-90','恒星系统','#fff0c8','距地球约 2,545 光年，已知 8 颗行星；2017 年用机器学习在开普勒档案中发现第 8 颗 i。',{kind:'star',shape:'main',radiusKm:835000,display:7,region:'银河系'}],
+    ['PDS 70','PDS 70','原行星系统','#ffd29a','距地球约 370 光年；b、c 是首批被直接成像的正在形成原行星，c 周围已探测到行星周盘。',{kind:'star',shape:'main',radiusKm:529000,display:6,region:'银河系'}],
+    ['PSR B1919+21','PSR B1919+21','脉冲星','#a9c9ff','距地球约 2,283 光年；1967 年由乔丝琳·贝尔发现，是人类第一颗脉冲星，自转周期 1.337 秒。',{kind:'neutronstar',radiusKm:11.5,display:4,region:'银河系'}],
+    ['Gaia BH1','Gaia BH1','黑洞双星','#c9b8ff','距地球约 1,560 光年，目前已知最近的黑洞；与一颗类太阳恒星以约 186 天周期互绕。',{kind:'blackhole',radiusKm:30,display:4,region:'银河系'}],
+    ['天鹅座 X-1','Cygnus X-1','黑洞双星','#b7c8ff','距地球约 7,000 光年；首个被广泛接受的黑洞候选体，X 射线双星中的黑洞正在吸积伴星物质。',{kind:'blackhole',radiusKm:40,display:4,region:'银河系'}]
+  ];
+
+  const newRecords=[...probeRecords,...starRecords,...nebulaRecords,...satelliteRecords,...galaxyRecords,...quasarRecords,...frontierRecords];
   const recordsAll=[...records,...newRecords];
   const catalog=recordsAll.map(([name,en,type,color,fact,meta],artId)=>({
     name,en,type,color,fact,artId,duration:durations[artId]??5,
-    ...solarMeta[name],...meta
+    ...solarMeta[name],...meta,
+    system:window.DeepData?.systems?.[name],
+    structure:window.DeepData?.structures?.[name],
+    compact:window.DeepData?.compact?.[name],
+    fact:(window.DeepData?.dossiers?.[name]?.features?.slice(0,2).join(' ')||fact)+(meta?.kind==='probe'?' 任务纪念航标：图中位置与距离为参考示意，非实时遥测。':''),
+    radiusKm:window.DeepData?.compact?.[name]?window.DeepData.compact[name].radiusKm:window.DeepData?.systems?.[name]?.star.radiusSolar?window.DeepData.systems[name].star.radiusSolar*695700:(meta?.kind==='probe'?null:(meta?.radiusKm??solarMeta[name]?.radiusKm)),
+    radiusOrigin:window.DeepData?.compact?.[name]?.radiusOrigin||(window.DeepData?.dossiers?.[name]?'estimated':'reference')
   }));
   const byName=new Map(catalog.map(body=>[body.name,body]));
   const route=window.OrbitRules.waypoints.map(p=>byName.get(p.name));
@@ -596,7 +614,7 @@
     else if(kind==='quasar')quasarPlate(c,body,r,rand);
     else if(kind==='blackhole')blackholePlate(c,body,r,rand);
     else if(kind==='probe')probePlate(c,body,r,rand);
-    else if(kind==='star')starPlate(c,body,r,rand);
+    else if(kind==='star'||kind==='neutronstar')starPlate(c,body,r,rand);
     else if(kind==='region')regionPlate(c,body,r,rand);
     else if(kind==='belt')belt(c,index,r,rand);
     else if(kind==='comet'){
@@ -897,11 +915,17 @@
       mode:s.mode,view:s.view,threeD:s.threeD,free:s.free,isFit:s.isFit,
       center:{hi:s.center.hi.slice(),lo:s.center.lo.slice()},scale:s.scale,
       base:s.base.map(row=>row.slice()),yaw:s.yaw,pitch:s.pitch,
-      body:s.body,bodySize:s.bodySize,leg:s.leg,next:s.next,flightLeg:s.flightLeg,progress:s.progress
+      body:s.body,bodySize:s.bodySize,leg:s.leg,next:s.next,flightLeg:s.flightLeg,progress:s.progress,
+      deepObject:s.deepObject,deepSelection:s.deepSelection,deepZoom:s.deepZoom
     };
   }
+  function rememberBody(s){const stack=s.bodyStack||=[];if(stack.length>=12)stack.shift();stack.push(snapshotCamera(s));}
+  function deepTarget(s){return s.deepObject || route[s.body];}
+  function isDeepScene(s){return s.mode==='body'&&(s.deepObject||window.DeepSystem?.has(deepTarget(s)?.name)||window.DeepView?.has(deepTarget(s)?.name));}
   function restoreCamera(s){
-    const snap=s.beforeBody;
+    if(s.mode==='body'&&Number.isInteger(s.deepSelection)){beginFade(s);s.deepSelection=null;s.deepZoom=1;return;}
+    const nested=!!s.bodyStack?.length;
+    const snap=nested?s.bodyStack.pop():s.beforeBody;
     if(!snap){
       if(s.mode!=='expedition')beginFade(s);
       s.camera=null;s.mode='expedition';s.view='expedition';s.threeD=false;s.isFit=false;s.free=false;
@@ -911,12 +935,17 @@
     s.mode=snap.mode;s.view=snap.view;s.threeD=snap.threeD;s.free=snap.free;s.isFit=snap.isFit;
     s.center=snap.center;s.scale=snap.scale;s.base=snap.base;s.yaw=snap.yaw;s.pitch=snap.pitch;
     s.body=snap.body;s.bodySize=snap.bodySize;s.leg=snap.leg;s.next=snap.next;
-    s.flightLeg=snap.flightLeg;s.progress=snap.progress;s.beforeBody=null;
+    s.flightLeg=snap.flightLeg;s.progress=snap.progress;
+    s.deepObject=snap.deepObject||null;s.deepSelection=snap.deepSelection??null;s.deepZoom=snap.deepZoom||1;
+    if(!nested)s.beforeBody=null;
   }
   function inspect(s,i){
     s.mode='body';s.threeD=true;s.body=clamp(Math.floor(i)||0,0,route.length-1);s.free=true;
-    s.center=model.points[s.body];s.base=I;s.yaw=.43;s.pitch=-.20;
-    const body=route[s.body];
+    s.center=model.points[s.body];s.base=I;s.deepZoom=1;s.deepObject=null;s.deepSelection=null;s.deepHits=[];
+    const body=route[s.body],name=body?.name;
+    if(window.DeepSystem?.has(name)){s.yaw=.28;s.pitch=1.22;}
+    else if(window.DeepView?.has(name)){s.yaw=.35;s.pitch=1.10;}
+    else {s.yaw=.43;s.pitch=-.20;}
     s.bodySize=body.radiusKm||radii[body.artId]||Math.max(1,model.legs[Math.min(s.body,model.legs.length-1)].distanceKm*.025);
     s.scale=s.bodySize/Math.min(s.w*.29,s.h*.30);
   }
@@ -930,17 +959,33 @@
     const s=scenes.get(canvas);if(!s?.center)return false;
     if(command==='back'){
       restoreCamera(s);
+    }else if(command==='planet'){
+      const sys=window.DeepData?.systems?.[route[s.body]?.name];
+      if(!sys?.planets?.[id])return false;
+      beginFade(s);s.deepSelection=Number(id);s.deepZoom=1;
+    }else if(command==='member'){
+      if(!id||typeof id!=='object')return false;
+      const index=route.findIndex(record=>record.name===(id.routeName||id.name));
+      if(index>=0&&!id.solarKey)return cameraCommand(canvas,'body',index);
+      if(s.mode!=='body'){s.beforeBody=snapshotCamera(s);s.bodyStack=[];}
+      else rememberBody(s);
+      beginFade(s);s.mode='body';s.view='body';s.deepObject={...id,structure:id.structure||window.DeepData?.structures?.[id.name]};
+      s.deepSelection=null;s.deepZoom=1;s.yaw=.35;s.pitch=1.1;s.threeD=true;s.camera=null;
     }else if(command==='body'){
       const wasBody=s.mode==='body';
-      if(!wasBody)s.beforeBody=snapshotCamera(s);
-      if(!wasBody)beginFade(s);
+      if(!wasBody){s.beforeBody=snapshotCamera(s);s.bodyStack=[];}
+      else if(s.body!==id||s.deepObject)rememberBody(s);
+      beginFade(s);
       s.camera=null;s.view='body';inspect(s,id);s.requested=s.focusId;
     }else if(command==='chart-system'||command==='chart-body'){
       const i=clamp(Math.floor(id)||0,0,route.length-1);
+      const name=route[i]?.name;
+      if(command==='chart-body'&&(window.DeepSystem?.has(name)||window.DeepView?.has(name)))return cameraCommand(canvas,'body',i);
       const same=s.expedition.subject===i&&(s.expedition.stage==='planet'||s.expedition.stage==='body');
       const target=same?(s.expedition.stage==='planet'?{body:i}:{system:i}):(command==='chart-body'?{body:i}:{system:i});
       if(s.mode!=='expedition')beginFade(s);
       s.camera=null;s.mode='expedition';s.threeD=false;s.isFit=false;s.free=false;
+      s.deepObject=null;s.deepSelection=null;s.bodyStack=[];
       s.center=pt([0,0,0]);s.scale=1;
       window.ExpeditionMap.focus(s.expedition,target,s.w,s.h);
       s.view=s.expedition.stage==='planet'?'planet':'body';
@@ -963,6 +1008,7 @@
       else if(command==='near'||command==='near3d')view='near';
       if(s.mode!=='expedition')beginFade(s);
       s.camera=null;s.mode='expedition';s.view=view;s.threeD=false;s.isFit=false;s.free=false;
+      s.deepObject=null;s.deepSelection=null;s.bodyStack=[];s.beforeBody=null;
       s.center=pt([0,0,0]);s.scale=1;
       if(view==='system')window.ExpeditionMap.focus(s.expedition,'solar',s.w,s.h,1.12);
       else if(view==='leg'||view==='near'){
@@ -974,6 +1020,7 @@
     displayMatrix(s);updateCameraUI(canvas,s);report(s);return true;
   }
   function pan(s,dx,dy){
+    if(isDeepScene(s))return;
     if(s.mode==='solar'){s.solar.panX+=dx;s.solar.panY+=dy;return;}
     if(s.mode==='expedition'){window.ExpeditionMap.pan(s.expedition,dx,dy);return;}
     if(s.camera)return;
@@ -1066,7 +1113,15 @@
   function zoomAt(s,x,y,multiple){
     if(s.mode==='solar'){window.SolarMap.zoomAt(s.solar,x,y,1/multiple);report(s);return;}
     if(s.mode==='expedition'){window.ExpeditionMap.zoomAt(s.expedition,x,y,1/multiple);report(s);return;}
-    if(s.mode==='body'&&multiple>1.5){restoreCamera(s);report(s);return;}
+    if(s.mode==='body'){
+      if(isDeepScene(s)){
+        const next=clamp((s.deepZoom||1)/multiple,.55,4);
+        s.deepZoom=next;
+        if(multiple>1&&next<=.58){restoreCamera(s);}
+        report(s);return;
+      }
+      if(multiple>1.5){restoreCamera(s);report(s);return;}
+    }
     // One continuous camera: the wheel takes over from any running preset fly-to.
     s.camera=null;s.view=null;s.isFit=false;
     const prev=s.scale,min=s.mode==='body'?s.bodySize/(s.focal*.76):.00012;
@@ -1075,10 +1130,25 @@
     s.free=true;report(s);
   }
   function bind(canvas,s){
-    canvas.style.touchAction='none';
+    canvas.style.touchAction='none';canvas.tabIndex=0;
+    canvas.addEventListener('keydown',e=>{
+      if(!isDeepScene(s))return;
+      if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+        e.preventDefault();e.stopPropagation();
+        s.yaw+=e.key==='ArrowLeft'?-.08:e.key==='ArrowRight'?.08:0;
+        s.pitch=clamp(s.pitch+(e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0),.06,1.54);displayMatrix(s);
+      }else if(['+','-','='].includes(e.key)){e.preventDefault();e.stopPropagation();zoomAt(s,s.ox,s.oy,e.key==='-'?1.2:1/1.2);}
+    });
     const pointers=new Map();let start=null,moved=false,isPan=false;
     const at=e=>{const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
     canvas.addEventListener('contextmenu',e=>e.preventDefault());
+    for(const el of document.querySelectorAll('#deep-presets [data-view]'))el.onclick=()=>{
+      if(s.mode!=='body')return;
+      const v=el.dataset.view;
+      s.pitch=v==='top'?1.48:v==='side'?.12:.86;
+      s.yaw=v==='top'?.35:.55;
+      displayMatrix(s);report(s);updateCameraUI(canvas,s);
+    };
     canvas.addEventListener('wheel',e=>{if(!s.center)return;e.preventDefault();const p=at(e);
       zoomAt(s,p.x,p.y,Math.exp(clamp(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?s.h:1)*.006,-3,3)));
     },{passive:false});
@@ -1104,18 +1174,28 @@
         zoomAt(s,(old.x+other.x)/2,(old.y+other.y)/2,a/b);pan(s,dx/2,dy/2);
       }else if(s.mode==='solar' && (isPan||e.shiftKey)){s.solar.bearing+=dx*.009;}
       else if(!s.threeD||isPan||e.shiftKey){pan(s,dx,dy);}
-      else{s.yaw=(s.yaw+dx*.006)%tau;s.pitch=clamp(s.pitch-dy*.006,-1.48,1.48);displayMatrix(s);}
+      else{
+        const deep=isDeepScene(s);
+        s.yaw=(s.yaw+dx*.006)%tau;s.pitch=clamp(s.pitch-dy*.006,deep?.06:-1.48,deep?1.54:1.48);displayMatrix(s);
+      }
       report(s);
     });
     const end=e=>{
       if(!pointers.delete(e.pointerId)||e.type!=='pointerup'||pointers.size||moved||isPan)return;
-      const p=at(e),hits=s.hits.filter(a=>p.x>=a.x0&&p.x<=a.x1&&p.y>=a.y0&&p.y<=a.y1);
+      const p=at(e);
+      if(s.mode==='body'){
+        const hit=s.deepHits?.find(a=>p.x>=a.x0&&p.x<=a.x1&&p.y>=a.y0&&p.y<=a.y1);
+        if(hit?.member){cameraCommand(canvas,'member',hit.member);return;}
+        if(Number.isInteger(hit?.planetIndex)){cameraCommand(canvas,'planet',hit.planetIndex);return;}
+      }
+      const hits=s.hits.filter(a=>p.x>=a.x0&&p.x<=a.x1&&p.y>=a.y0&&p.y<=a.y1);
       if(!hits.length)return;
       // A probe or belt can share a pixel with its planet. Prefer fleet
       // badges, then the solar badge, then real bodies, then other objects.
-      const score=h=>h.id!=null?5:h.solarId!=null?4:h.expeditionSolar?3:(h.indices?.length?(route[h.indices[0]]?.kind==='moon'?1.5:['planet','dwarf','asteroid','star'].includes(route[h.indices[0]]?.kind)?2:1):0);
+      const score=h=>h.id!=null?5:h.solarId!=null?4:h.solarMember?3.5:h.expeditionSolar?3:(h.indices?.length?(route[h.indices[0]]?.kind==='moon'?1.5:['planet','dwarf','asteroid','star'].includes(route[h.indices[0]]?.kind)?2:1):0);
       const hit=hits.reduce((a,b)=>score(b)>score(a)?b:a);
-      if(hit.expeditionSolar){cameraCommand(canvas,'solar');}
+      if(hit.solarMember){cameraCommand(canvas,'member',hit.solarMember);}
+      else if(hit.expeditionSolar){cameraCommand(canvas,'solar');}
       else if(hit.solarId!=null){window.SolarMap.select(s.solar,hit.solarId,false);updateCameraUI(canvas,s);}
       else if(hit.id!=null){cameraCommand(canvas,'follow',hit.id);s.fleet?.onSelect?.(hit.id);}
       else if(hit.indices){const i=hit.indices[0],kind=route[i]?.kind;cameraCommand(canvas,['planet','moon','dwarf','asteroid'].includes(kind)?'chart-system':'chart-body',i);}
@@ -1601,15 +1681,24 @@
     if(canvas.id!=='space')return;
     const mode=s.threeD && s.mode!=='body'?s.mode+'3d':s.mode;
     const selected=s.solar.selected, show=s.solar.showRoute;
-    const key=mode+'/'+selected+'/'+show+'/'+(s.view||'')+'/'+(s.expedition?.stage||'');
+    const key=mode+'/'+selected+'/'+show+'/'+(s.view||'')+'/'+(s.expedition?.stage||'')+'/'+(mode==='body'?Math.round((s.pitch||0)*10):'')+'/'+(deepTarget(s)?.name||'')+'/'+(s.deepSelection??'');
     const picker=document.querySelector('.fk-view-picker');
     if(key===s.uiKey && picker===s.uiPicker)return;
     s.uiKey=key;s.uiPicker=picker;
     const solar=mode==='solar',expedition=mode==='expedition';
     canvas.style.cursor=solar||expedition?'grab':'';
     canvas.setAttribute('aria-label',solar?'太阳系日心星图。拖动平移，滚轮缩放，按住 Shift 拖动可旋转。也可在天体列表中定位。':expedition?'远征航图。真实方向与对数距离，滚轮缩放，拖动平移；点击天体查看档案。':'航行星图。拖动观察，滚轮或双指捏合缩放。');
+    if(mode==='body')canvas.setAttribute('aria-label',`${deepTarget(s)?.name||'天体'}检视。拖动或方向键旋转，滚轮或加减键缩放；成员与观测资料可在档案中操作。`);
+    if(document.body.classList.contains('celestial-inspection'))canvas.setAttribute('aria-describedby','celestial-dossier');else canvas.removeAttribute('aria-describedby');
     document.body.classList.toggle('solar-view',solar);
     const back=document.getElementById('body-back');if(back)back.hidden=mode!=='body';
+    const presets=document.getElementById('deep-presets');
+    if(presets){
+      const deep=isDeepScene(s)&&!s.deepObject?.solarKey;
+      presets.hidden=!deep;
+      const view=s.pitch>1.25?'top':s.pitch<.35?'side':'oblique';
+      for(const el of presets.querySelectorAll('[data-view]'))el.setAttribute('aria-pressed',String(el.dataset.view===view));
+    }
     const caption=document.querySelector('.solar-caption');
     if(caption){
       caption.hidden=!solar;
@@ -1636,7 +1725,8 @@
     if(picker){
       const stage=s.expedition?.stage;
       const current=s.mode==='map'?(s.view||''):s.mode==='expedition'?(stage==='solar'?'system':stage==='leg'?'leg':stage==='expedition'?'expedition':stage):mode.startsWith('near')?'near':mode.startsWith('leg')?'leg':mode;
-      let title=mode==='body'?'天体检视':s.mode==='expedition'&&stage==='planet'?'行星系统':s.mode==='expedition'&&stage==='body'?'天体检视':'视角';
+      const target=deepTarget(s);
+      let title=mode==='body'?(Number.isInteger(s.deepSelection)||target?.kind==='planet'?'行星检视':s.deepObject?.solarKey?'卫星检视':s.deepObject?({galaxy:'星系结构',cluster:'星团 / 星系群',nebula:'星云结构',blackhole:'黑洞',neutronstar:'中子星',star:'恒星'}[target.kind]||'结构检视'):window.DeepSystem?.has(target?.name)?'恒星系统':window.DeepView?.has(target?.name)?window.DeepView.kind(target.name):'天体检视'):s.mode==='expedition'&&stage==='planet'?'行星系统':s.mode==='expedition'&&stage==='body'?'天体检视':'视角';
       for(const el of picker.querySelectorAll('[data-mode]')){
         const active=el.dataset.mode===current;el.setAttribute('aria-pressed',String(active));
         if(active)title=el.textContent;
@@ -1656,6 +1746,30 @@
     // Every body view uses the same flat illustration layer as the chart, so
     // nebulae, galaxies, planets, rings and moons never switch to a globe.
     if(s.mode==='body'){
+      s.deepHits=[];s.deepLabels=[];
+      const target=deepTarget(s),name=target?.name;
+      if(s.deepObject?.solarKey){
+        field(c,s.w,s.h,t,0,0);
+        const b=s.deepBounds||{x:0,y:80,w:s.w,h:s.h-160};
+        const radius=Math.min(b.w,b.h)*.32*(s.deepZoom||1);
+        c.save();c.beginPath();c.rect(b.x,b.y,b.w,b.h);c.clip();
+        window.SolarBodies.draw(c,target.solarKey,b.x+b.w/2,b.y+b.h/2,radius,0,0,{moons:false,hd:true,rotation:s.yaw,latitude:s.pitch-1.1});
+        c.restore();s.threeD=true;s.backend='Canvas 球面';return;
+      }
+      if(s.deepObject?.kind==='planet'){
+        field(c,s.w,s.h,t,0,0);const b=s.deepBounds||{x:0,y:0,w:s.w,h:s.h};c.save();c.beginPath();c.rect(b.x,b.y,b.w,b.h);c.clip();window.DeepSystem.drawObject(c,s);c.restore();s.backend='Canvas 球面';s.threeD=true;return;
+      }
+      if(!s.deepObject&&window.DeepSystem?.has(name)){
+        s.backend='Canvas 3D';s.threeD=true;
+        field(c,s.w,s.h,t,0,0);
+        c.save();const b=s.deepBounds||{x:0,y:0,w:s.w,h:s.h};c.beginPath();c.rect(b.x,b.y,b.w,b.h);c.clip();
+        window.DeepSystem.draw(c,s,t);c.restore();return;
+      }
+      if(s.deepObject||window.DeepView?.has(name)){
+        s.backend='Canvas 3D';s.threeD=true;
+        field(c,s.w,s.h,t,0,0);
+        window.DeepView.draw(c,s,t);return;
+      }
       s.backend='Canvas 2.5D';s.threeD=false;
       field(c,s.w,s.h,t,s.yaw*s.w*.26,s.pitch*s.h*.20);
       const {objects,labels}=stageBodies(s);
@@ -1692,6 +1806,7 @@
     const [c,w,h]=setup(canvas);if(w<2||h<2)return;const t=state.reducedMotion?0:state.time||0;
     if(!readModel()){field(c,w,h,t);return;}
     const s=scene(canvas,w,h,state);
+    window.CelestialUI?.update(s);
     updateCameraUI(canvas,s);
     paint(c,s,t);
     if(s.fade){
@@ -1712,11 +1827,14 @@
     if(s.mode==='expedition'){
       const m=s.expedition;
       return {mode:'expedition',dimensionality:'2.5D',backend:s.backend,focusId:s.focusId,leg:s.target?.pilot.index,
-        zoom:m.zoom,panX:m.panX,panY:m.panY,kmPerPixel:null,chartType:'expedition',stage:m.stage,subject:m.subject,
+        zoom:m.zoom,panX:m.panX,panY:m.panY,kmPerPixel:null,chartType:'expedition',stage:m.stage,subject:m.subject,deepBounds:s.deepBounds,
         scaleText:'统一航图 · 距离环 · '+m.zoom.toFixed(2)+'×',points:m.points,labels:m.labels,fleet:m.fleet};
     }
     return {kmPerPixel:s.scale,mode:s.threeD&&s.mode!=='body'?s.mode+'3d':s.mode,dimensionality:s.threeD?'3D':'2.5D',focusId:s.focusId,leg:s.leg,nextIndex:s.next,body:s.mode==='body'?s.body:undefined,backend:s.backend,fleet:s.shown,
-      yaw:s.yaw,pitch:s.pitch,projectedCenter:{x:p.hi[0],rx:p.lo[0],y:p.hi[1],ry:p.lo[1],z:p.hi[2],rz:p.lo[2]},
+      yaw:s.yaw,pitch:s.pitch,deepZoom:s.deepZoom,selectedPlanet:s.deepSelection??null,targetName:deepTarget(s)?.name,transitioning:!!s.fade,
+      deepHits:s.deepHits||[],deepLabels:s.deepLabels||[],deepBounds:s.deepBounds,bodyHistory:s.bodyStack?.length||0,
+      rendererInfo:s.mode==='body'?(s.deepObject?window.DeepView?.info?.(s):window.DeepSystem?.has(route[s.body]?.name)?window.DeepSystem.info(s):window.DeepView?.info?.(s)):null,
+      projectedCenter:{x:p.hi[0],rx:p.lo[0],y:p.hi[1],ry:p.lo[1],z:p.hi[2],rz:p.lo[2]},
       scaleText:(!s.threeD&&s.mode==='near'?nearLength(s.scale):formatLength(s.scale))+'/px'};
   }
   window.Cosmos={route,render,thumbnail,cameraCommand,cameraInfo,nearby,drawBody:body,beginFade};

@@ -16,9 +16,9 @@ const port = Number(process.env.PORT || 4173);
 const publicOrigin = process.env.ORBIT_PUBLIC_ORIGIN ? new URL(process.env.ORBIT_PUBLIC_ORIGIN).origin : '';
 const timeoutMs = 20000;
 const bodyLimit = 196608;
-const files = new Set(('index.html client.js rules.js logic.js cosmos.js expedition-map.js solar-map.js solar-bodies.js solar-geometry.js universe3d.js ship3d.js hull.js hangar.js icons.js avatars.js i18n.js style.css hangar.css ' +
-  'practice-fleet.js instruments.css fleet.js fleet.css network.js multiplayer.js multiplayer.css').split(' '));
-const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
+const files = new Set(('index.html client.js rules.js logic.js deep-data.js cosmos.js deep-system.js deep-view.js expedition-map.js solar-map.js solar-bodies.js solar-geometry.js universe3d.js ship3d.js hull.js hangar.js icons.js avatars.js i18n.js style.css hangar.css ' +
+  'practice-fleet.js celestial-ui.js assets/celestial-media.json instruments.css fleet.js fleet.css network.js multiplayer.js multiplayer.css').split(' '));
+const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.jpg':'image/jpeg',
   '.jpeg':'image/jpeg', '.png':'image/png', '.webp':'image/webp', '.woff2':'font/woff2', '.ico':'image/x-icon','.avif':'image/avif','.glb':'model/gltf-binary','.gltf':'model/gltf+json','.bin':'application/octet-stream','.ktx2':'image/ktx2' };
 const addresses = Object.values(networkInterfaces()).flat().filter(Boolean);
@@ -127,7 +127,7 @@ try {
   for (const item of stored.pilots) {
     if (!item.id || ((!item.ownerId||item.ownerId===item.id)&&!item.digest) || !item.state || !item.ship) throw new Error('舰队存档不完整');
     if(item.state.physicsVersion>rules.physicsVersion)throw new Error('舰队存档需要更新版本的飞行引擎');
-    if (stored.version===1 || ![2,3,rules.physicsVersion].includes(item.state.physicsVersion)) {
+    if (stored.version===1 || ![7,rules.physicsVersion].includes(item.state.physicsVersion)) {
       // Earlier arcade distances had no units. Preserve identity, geometry and an explicitly versioned archive.
       item.legacyFlight={version:1,bestScore:item.bestScore,lastFlight:item.lastFlight,phase:item.phase,
         index:item.state.index,elapsed:item.state.elapsed};

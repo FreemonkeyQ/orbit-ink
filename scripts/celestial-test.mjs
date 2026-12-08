@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import vm from 'node:vm';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const read=name=>readFileSync(path.join(root,name),'utf8');
+const logic=await import('data:text/javascript;base64,'+Buffer.from(read('logic.js')).toString('base64'));
+let depth=0,draws=0;
+const finite=args=>{for(const n of args)if(typeof n==='number')assert.ok(Number.isFinite(n),'nonfinite Canvas coordinate');};
+function context(canvas){
+  let pixels=new Uint8ClampedArray(0);
+  const g={canvas,save(){depth++;},restore(){assert.ok(depth>0,'unbalanced restore');depth--;},beginPath(){},closePath(){},clip(){},setLineDash(){},getTransform(){return {a:1,b:0,c:0,d:1};},measureText(text){return {width:[...String(text)].length*8};},createImageData(w,h){return {width:w,height:h,data:new Uint8ClampedArray(w*h*4)};},putImageData(img){pixels=img.data;},getImageData(x,y,w,h){return {width:w,height:h,data:pixels.length===w*h*4?pixels:new Uint8ClampedArray(w*h*4)};},drawImage(image,...args){finite(args);g.lastImage=args;draws++;if(image?.getContext){const p=image.getContext('2d').getImageData(0,0,image.width,image.height).data;if(p.length)assert.ok(p.some((v,i)=>i%4===3&&v>0),'blank generated sphere');}},createRadialGradient(...args){finite(args);return {addColorStop(offset){assert.ok(offset>=0&&offset<=1);}};},createLinearGradient(...args){finite(args);return {addColorStop(offset){assert.ok(offset>=0&&offset<=1);}};}};
+  for(const method of ['arc','ellipse','fillRect','strokeRect','clearRect','rect','moveTo','lineTo','translate','rotate','scale','setTransform','bezierCurveTo','quadraticCurveTo','roundRect'])g[method]=(...args)=>finite(args);
+  for(const method of ['fill','stroke','strokeText','fillText'])g[method]=()=>{};
+  return g;
+}
+function canvas(){const c={width:1000,height:700};const g=context(c);c.getContext=()=>g;return c;}
+class Image {set src(value){this.url=value;}}
+const sandbox={Image,document:{createElement:canvas},console,performance:{now:()=>0},window:null};
+sandbox.window=sandbox;sandbox.matchMedia=()=>({matches:false});sandbox.OrbitRules=logic;
+vm.createContext(sandbox);
+for(const name of ['deep-data.js','cosmos.js','deep-system.js','deep-view.js'])vm.runInContext(read(name),sandbox,{filename:name});
+const route=sandbox.Cosmos.route,data=sandbox.DeepData;
+assert.equal(route.length,101);assert.equal(logic.tourOrder.length,100);assert.ok(route.every(Boolean));
+const deep=route.slice(logic.solarTourEnd+1);
+assert.equal(deep.length,70);
+for(const record of deep){
+  const dossier=data.dossiers[record.name];
+  assert.ok(dossier,record.name+' dossier');assert.ok(dossier.features.length&&dossier.observations.length&&dossier.sources.length,record.name+' populated dossier');
+  assert.equal(dossier.checkedAt,'2026-12-08');
+  for(const s of dossier.sources)assert.ok(/^https:\/\//.test(s.url),record.name+' source');
+  assert.ok(sandbox.DeepView.has(record.name),record.name+' deep view');
+}
+assert.equal(sandbox.DeepView.has('地球'),false);assert.equal(sandbox.DeepView.has('太阳'),false);
+for(const name of ['TON 618','J0529-4351']){const flags=sandbox.DeepView.info({body:route.findIndex(r=>r.name===name),w:1000,h:700});assert.equal(flags.jets,false,name+' no undocumented jet');assert.equal(flags.accretion,true,name+' quasar accretion');}
+const dormant=sandbox.DeepView.info({body:route.findIndex(r=>r.name==='Gaia BH1'),w:1000,h:700});assert.equal(dormant.accretion,false);assert.equal(dormant.jets,false);
+assert.equal(data.systems['TRAPPIST-1'].planets.length,7);
+assert.equal(data.systems['TRAPPIST-1'].planets.find(p=>p.key==='d').radiusEarth,.788);
+assert.equal(data.systems['比邻星'].planets.find(p=>p.key==='c').au,null);
+assert.equal(data.systems['比邻星'].planets.find(p=>p.key==='c').status,'disputed');
+assert.ok(data.systems['巴纳德星'].planets.every(p=>p.radiusEarth===null));
+assert.ok(data.systems['开普勒-90'].planets.filter(p=>['b','c','i','d','e','f'].includes(p.key)).every(p=>p.massEarth===null));
+assert.ok(data.systems['PDS 70'].planets.find(p=>p.key==='b').au>20);
+assert.equal(data.compact['PSR B1919+21'].radiusKm,null);
+assert.ok(data.structures['斯蒂芬五重星系'].members.find(m=>m.name==='NGC 7320').foreground);
+vm.runInContext(read('expedition-map.js'),sandbox,{filename:'expedition-map.js'});
+function solarCamera(){
+ const m=sandbox.ExpeditionMap.create();sandbox.ExpeditionMap.focus(m,'solar',1000,700);
+ Object.assign(m,{zoom:m.goal.to.zoom,panX:m.goal.to.panX,panY:m.goal.to.panY,goal:null});
+ const index=route.findIndex(r=>r.name==='地球'),p=m.layout.base[index];
+ return {m,index,x:m.layout.cx+(p.x-m.layout.cx)*m.zoom+m.panX,y:m.layout.cy+(p.y-m.layout.cy)*m.zoom+m.panY};
+}
+for(const factor of [1.8,5.19,5.2]){const {m,x,y}=solarCamera();sandbox.ExpeditionMap.zoomAt(m,x,y,factor);assert.equal(m.stage,'solar','solar view allows zoom to '+factor+'x before planetary transition');}
+const close=solarCamera();const solarEntryZoom=close.m.stageZoom;sandbox.ExpeditionMap.zoomAt(close.m,close.x,close.y,5.21);assert.equal(close.m.stage,'planet');assert.equal(close.m.subject,close.index);assert.ok(close.m.goal.to.zoom>solarEntryZoom*5.2,'planet target framing exceeds entry threshold');
+Object.assign(close.m,{zoom:close.m.stageZoom,goal:null});sandbox.ExpeditionMap.zoomAt(close.m,close.x,close.y,1/1.8);assert.equal(close.m.stage,'solar','wheel-out still restores solar view');
+const chart=sandbox.ExpeditionMap.create();sandbox.ExpeditionMap.focus(chart,'all',1000,700);const chartBase=chart.layout.base;let closest=Infinity;for(let i=logic.solarTourEnd+1;i<chartBase.length;i++)for(let j=i+1;j<chartBase.length;j++)closest=Math.min(closest,Math.hypot(chartBase[i].x-chartBase[j].x,chartBase[i].y-chartBase[j].y));assert.ok(closest>26,'deep chart keeps readable icon separation');assert.ok(Math.min(...chartBase.slice(logic.solarTourEnd+1).map(p=>p.y))>chart.layout.top-8,'deep chart clears the header');assert.ok(Math.max(...chartBase.slice(logic.solarTourEnd+1).map(p=>p.y))<chart.layout.bottom+6,'deep chart clears the HUD');
+const ctxt=context(canvas()),s={w:1000,h:700,body:0,yaw:.3,pitch:1.1,deepZoom:1,deepBounds:{x:10,y:80,w:640,h:560}};
+const models=new Set();
+for(const record of deep){
+  s.body=route.indexOf(record);s.deepObject=null;s.deepSelection=null;
+  sandbox.DeepView.draw(ctxt,s,1);assert.equal(depth,0,record.name+' Canvas state');
+  const info=sandbox.DeepView.info(s);models.add(info.model);assert.ok(info.particleCount<=5000&&info.cacheSize<=6,record.name+' budget');
+  for(const hit of s.deepHits){assert.ok(hit.x1>=hit.x0&&hit.y1>=hit.y0,record.name+' valid hit');}
+}
+for(const [name,sys] of Object.entries(data.systems)){
+  s.body=route.findIndex(r=>r.name===name);s.deepObject=null;s.deepSelection=null;
+  sandbox.DeepSystem.draw(ctxt,s,1);assert.equal(depth,0,name+' Canvas state');
+  assert.equal(s.deepHits.length,sys.planets.length,name+' all selectable planets');
+  for(const hit of s.deepHits){assert.ok(Number.isFinite(hit.x0)&&Number.isFinite(hit.y0),name+' bounded orbit');}
+  assert.ok(sandbox.DeepSystem.info(s).cacheSize<=24);
+}
+s.body=route.findIndex(r=>r.name==='TRAPPIST-1');s.deepSelection=3;sandbox.DeepSystem.draw(ctxt,s,1);assert.equal(depth,0);assert.ok(draws>0);
+const diameter=ctxt.lastImage[2];s.deepZoom=1.5;sandbox.DeepSystem.draw(ctxt,s,1);assert.ok(ctxt.lastImage[2]>diameter,'selected planet zoom changes pixels');s.deepZoom=1;
+assert.ok(sandbox.DeepSystem.info(s).cachePixels<=8*1024*1024);
+sandbox.fetch=async()=>({ok:true,json:async()=>JSON.parse(read('assets/celestial-media.json'))});
+sandbox.document.getElementById=()=>null;
+vm.runInContext(read('celestial-ui.js'),sandbox,{filename:'celestial-ui.js'});
+assert.ok(!sandbox.CelestialUI.content(route.find(r=>r.name==='后发座星系团')).includes('光传播回望时间'),'distance is not relabeled by magnitude');
+assert.ok(sandbox.CelestialUI.content(route.find(r=>r.name==='GN-z11')).includes('光传播回望时间'),'explicit lookback kind');
+const pds=data.systems['PDS 70'].planets[0];assert.ok(sandbox.CelestialUI.content(route.find(r=>r.name==='PDS 70'),pds).includes('模型有效温度'),'effective vs equilibrium temperature');
+assert.ok(!sandbox.CelestialUI.content({name:'<script>alert(1)</script>',fact:'<img onerror=alert(1)>',kind:'star'}).includes('<script>'),'escaped dossier text');
+s.deepObject={name:'M87',kind:'galaxy',fact:'椭圆星系',structure:data.structures.M87};s.deepSelection=null;sandbox.DeepView.draw(ctxt,s,1);assert.ok(s.deepHits.some(hit=>hit.member.name==='M87*'));
+const old=logic.setup({tick:0},['old']);Object.assign(old,{physicsVersion:7,index:33,transferTo:34,progress:.5,legTravelKm:100,legDistanceKm:200,visitedIds:['比邻星'],pulseBonusKmS:.4});
+const migrated=logic.migrateFlight(old);assert.equal(logic.waypoints[migrated.index].name,'巴纳德星');assert.equal(logic.waypoints[migrated.transferTo].name,'天狼星');assert.equal(migrated.progress,.5);assert.equal(migrated.pulseBonusKmS,.4);
+const manifest=JSON.parse(read('assets/celestial-media.json'));assert.ok(Object.keys(manifest).length>=20);
+const hashes=new Set();let bytes=0;
+function webpDimensions(buf){
+  assert.equal(buf.toString('ascii',0,4),'RIFF');assert.equal(buf.toString('ascii',8,12),'WEBP');
+  for(let offset=12;offset+8<buf.length;){const type=buf.toString('ascii',offset,offset+4),size=buf.readUInt32LE(offset+4),start=offset+8;
+    if(type==='VP8X')return [buf.readUIntLE(start+4,3)+1,buf.readUIntLE(start+7,3)+1];
+    if(type==='VP8 ')return [buf.readUInt16LE(start+6)&0x3fff,buf.readUInt16LE(start+8)&0x3fff];
+    if(type==='VP8L'){const bits=buf.readUInt32LE(start+1);return [(bits&0x3fff)+1,((bits>>>14)&0x3fff)+1];}
+    offset=start+size+(size%2);
+  }throw Error('missing WebP image chunk');
+}
+for(const [name,img] of Object.entries(manifest)){
+  assert.ok(img.credit&&img.license&&img.source&&img.original,name+' license');assert.ok(img.path.startsWith('assets/observations/'));
+  const buffer=readFileSync(path.join(root,img.path));bytes+=buffer.length;const dimensions=webpDimensions(buffer);
+  assert.deepEqual(dimensions,[img.width,img.height],name+' dimensions');assert.ok(Math.max(...dimensions)<=2048&&Math.min(...dimensions)>200,name+' quality');
+  const hash=createHash('sha256').update(buffer).digest('hex');assert.ok(!hashes.has(hash),name+' distinct image');hashes.add(hash);
+}
+function jpegDimensions(buf){assert.equal(buf.readUInt16BE(0),0xffd8);let offset=2;while(offset+9<buf.length){if(buf[offset]!==0xff){offset++;continue;}const marker=buf[offset+1];if([0xc0,0xc1,0xc2].includes(marker))return [buf.readUInt16BE(offset+7),buf.readUInt16BE(offset+5)];const length=buf.readUInt16BE(offset+2);offset+=length+2;}throw Error('JPEG dimensions missing');}
+for(const file of ['mercury-map.jpg','venus-map.jpg','mars-hd-map.jpg','jupiter-hd-map.jpg','saturn-hd-map.jpg','uranus-map.jpg','neptune-map.jpg','earth-map.jpg','moon-map.jpg'])assert.deepEqual(jpegDimensions(readFileSync(path.join(root,'assets',file))),[2048,1024],file+' 2K material');
+console.log(`OK: ${deep.length} dossiers, ${Object.keys(data.systems).length} systems, ${models.size} 3D model families, ${Object.keys(manifest).length} licensed images (${(bytes/1048576).toFixed(2)} MB), nested M87*, v7 migration, bounded rendering.`);

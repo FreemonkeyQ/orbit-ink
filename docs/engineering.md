@@ -1,12 +1,12 @@
 # 星际手稿工程交接
 
-本手册从项目根目录运行，使用 Node.js 20 或更新版本和浏览器。游戏使用原生 JavaScript、Canvas、WebGL 与 Node 内置模块，可直接运行。当前航线共 92 站，时钟固定 1×；新船从地球出发，太阳系内飞向最近的未访问天体，驶出太阳系后按远征目录前进。
+本手册从项目根目录运行，使用 Node.js 20 或更新版本和浏览器。游戏使用原生 JavaScript、Canvas、WebGL 与 Node 内置模块，可直接运行。当前航线共 101 站（100 个巡游停靠站），时钟固定 1×；新船从地球出发，太阳系内飞向最近的未访问天体，驶出太阳系后按远征目录前进。
 
 ## 先选运行入口
 
 | 入口 | 谁计算飞行 | 如何确认 |
 | --- | --- | --- |
-| Node 服务的根路径 | `server.mjs` 为共享世界的每艘飞船推进 30 tick/s，所有浏览器订阅同一世界 | `GET /api/fleet/world` 返回 `world.pilots`、`physicsVersion: 7`、`timeScale: 1` |
+| Node 服务的根路径 | `server.mjs` 为共享世界的每艘飞船推进 30 tick/s，所有浏览器订阅同一世界 | `GET /api/fleet/world` 返回 `world.pilots`、`physicsVersion: 8`、`timeScale: 1` |
 | 直接打开 `index.html` | `practice-fleet.js` 按本机时间推进每艘飞船 | 在同一浏览器资料下刷新，机库、暂停状态和在途航程均可恢复 |
 | OpenMotion Arcade 的 `/api/games/…/play/index.html` | 浏览器预览走本地练习。Arcade 的规则模拟器单独加载 `logic.js` | 预览用 `window.__omGame.getState()` 检查当前船，规则模拟用 `openmotion_game_simulate` |
 
@@ -20,7 +20,7 @@
 | 实际飞的是哪一段 | `activeLeg(state)` 返回 `from/to` 索引、`unit`、`distanceKm`、`startKm`。终点无下一段。相对论积分按 km、km/s、秒推进，`acceleration` 单位 m/s²。用 `estimatedArrivalSeconds(state)`、`profileIndex(state)` 和 `compareTravel(a,b)` 复用实际规则 |
 | 时钟、联网、持久化 | `server.mjs` 处理 HTTP、SSE、身份、动作、时钟和快照。`fleet.js` 负责重连、基线、操作队列与镜头追踪。`practice-fleet.js` 负责离线机库与跨标签页同步 |
 | 手绘、精绘与装配 | `hangar.js` 的 `Hangar.stats(ship)` 将笔画换算为机型参数；服务端会校验笔迹并重新计算。`ai-art.mjs` 提供 `/api/fleet/art/` 的配置、生成、查询、图片与成品归属校验。精绘和原始几何的关系见[精绘说明](ai-art.md) |
-| 界面、相机、地图 | `index.html` 给出脚本加载顺序。`client.js` 连接 HUD、机库、仪表、图鉴与操作，`cosmos.js` 负责目录、相机、点击与层级，`expedition-map.js` 绘制统一航图（距离半径、体积、线条、语义缩放、聚焦层），`solar-bodies.js` 绘制行星与卫星球面贴图。星体数据、画面与视角的硬约束见[星图设计约束](star-chart-design.md) |
+| 界面、相机、地图 | `index.html` 给出脚本加载顺序。`client.js` 连接 HUD、机库、仪表、图鉴与操作，`cosmos.js` 负责目录、相机、点击与层级，`deep-data.js` 保存恒星系统/星系结构数据，`deep-system.js` 绘制系外行星轨道，`deep-view.js` 绘制聚焦层的星系/黑洞/中子星 3D 结构，`expedition-map.js` 绘制统一航图（距离半径、体积、线条、语义缩放、聚焦层），`solar-bodies.js` 绘制行星与卫星球面贴图。星体数据、画面与视角的硬约束见[星图设计约束](star-chart-design.md) |
 
 航点名称同时作为持久标识。`index` 是实际出发站，`nextIndex` 是实际目的地。旧船可以跨站或逆向，用 `activeLeg(state)` 取段，用 `visitedIds` 取真实已访站。摄像机放大、外旋示意与飞船标记尺寸只改变显示。真实里程与近邻测量须使用物理数据。[动力学与数据出处](physics.md)
 
@@ -51,8 +51,8 @@ npm run check
 
 | 位置 | 当前格式和恢复范围 |
 | --- | --- |
-| `ORBIT_DATA_DIR/fleet.json` | 默认目录 `~/.orbit-ink`，外层版本 5，每船 `physicsVersion: 7`。服务端以临时文件加 rename 保存。备份时优先用 SIGTERM 或 Ctrl+C 正常停止后复制整个目录，连同 `ship-art/` 保留已采用的精绘 |
-| 旧舰队档 | 支持磁盘版本 1–5。早期街机档将旧成绩放入 `legacyFlight` 并恢复机体。物理 2 版按航段重映射距离和速度；3 版保留原航段、物理位置、时钟、升级和目标，抵达后跳过已访外侧站。旧地→月的飞船抵月后飞火星。旧整备船从太阳开航。单船身份缺少 `ownerId` 时以自身 ID 恢复 |
+| `ORBIT_DATA_DIR/fleet.json` | 默认目录 `~/.orbit-ink`，外层版本 5，每船 `physicsVersion: 8`。服务端以临时文件加 rename 保存。备份时优先用 SIGTERM 或 Ctrl+C 正常停止后复制整个目录，连同 `ship-art/` 保留已采用的精绘 |
+| 旧舰队档 | Node 服务支持磁盘版本 1–5。当前物理 8 版读取物理 7 版时，按原 92 个站名映射当前站/目标站并保留航段完成比例、暂停状态及增速，不重新整备。更早、不能映射到当前模型的物理档由 Node 服务保留 `legacyFlight` 及机体后重新整备；不承诺旧动力学的在途保真。`npm test` 会用独立 v7 磁盘夹具重启服务器验证迁移，不触碰默认数据 |
 | 浏览器练习和偏好 | `orbit-ink.practice-fleet.v2.vessel.<id>` 按船存档，支持迁移旧 `practice-fleet.v1` 集合及更早的单船状态。`orbit-ink.practice-fleet.v2.selected` 以标签页选择优先。`orbit-ink.flight.v1` 保存机型、历史、以航点名保存的图鉴、音效和附近船显示数 |
 | 浏览器共享身份 | `orbit-ink.fleet.session.v1.<服务来源>` 保存身份，`orbit-ink.control.<ownerId>` 保存操控船。精绘草稿与任务缓存在 `orbit-ink.artwork.v1.<船ID或local>`。交接源码及公开素材即可，身份值及用户存档留在本机 |
 
@@ -64,7 +64,7 @@ npm run check
 npm test
 ```
 
-即 `scripts/integration.mjs`。它自行选择空闲端口并创建独立临时舰队，验证两名飞行员、三艘船、归属、重复脉冲、暂停和服务端存档；关闭新精绘，打印的目录可留作迁移测试样本。**不会触碰默认的 `~/.orbit-ink`，也不会干扰正在运行的开发服务。** `npm run verify` 依次跑同步校验和这项集成验收。
+即 `scripts/integration.mjs`。它选择空闲端口和独立临时舰队，验证两个账号的归属、重复脉冲、暂停、删除权限与存档；随后用单独的物理 v7 磁盘夹具重启 Node 服务，断言船 ID、父站/目标站、暂停、50% 航段进度及永久增速都保留。**不触碰默认 `~/.orbit-ink` 或正在运行的开发服务。** `npm run verify` 另包含 `scripts/celestial-test.mjs`，验证 70 份档案、8 个系统、13 类模型、35 张影像、科学未知值与缓存/像素预算。
 
 要看真实界面，用 `HOST=127.0.0.1 PORT=0 ORBIT_ART_PROVIDER=off ORBIT_DATA_DIR="$(mktemp -d)" node server.mjs`，让两个独立浏览器资料访问打印地址。为其中一人建造并发射两架船，先追踪另一位玩家，再回到自己并暂停其中一船。预计另外在途的船继续移动，刷新能恢复所选船。以同一**测试**目录重启，暂停船的里程应一致，飞行船按停服间隔推进。用新资料直接打开 `index.html` 重复建造与刷新，可单独覆盖本机练习。
 

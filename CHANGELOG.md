@@ -6,12 +6,59 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-08
+
 ### Added
 
 - **Star-chart design constraints.** `docs/star-chart-design.md` records the hard
   rules for star data, chart visuals, views, semantic zoom, forbidden regressions
   and the verification checklist, and is linked from both READMEs, the engineering
   manual and CONTRIBUTING.
+- **Nine new frontier stops (101 waypoints, 100 tour stops).** TRAPPIST-1, 51 Pegasi,
+  55 Cancri, Epsilon Eridani, Kepler-90, PDS 70, PSR B1919+21, Gaia BH1 and
+  Cygnus X-1 join the deep-sky catalog. v7 saves migrate by station name and keep
+  their in-flight completion ratio; `physicsVersion` is now 8.
+- **Focused 3D structure views.** The chart stays flat and top-down; focusing the
+  Milky Way, Andromeda, compact objects or a known exoplanet system opens a
+  draggable 3D inspection with top/oblique/side views, a vertical warp for the
+  Milky Way, structured Magellanic Cloud sprites and a named-arm layer (Perseus,
+  Sagittarius–Carina, Norma, Scutum–Centaurus). Wheel-out returns to the previous
+  camera, and the back control/Esc still work.
+- **Known exoplanet systems.** `deep-system.js` renders eight host systems and
+  31 catalogued confirmed/disputed planet entries, with selectable 1024px sphere
+  details and climate-model habitable-zone guides. NASA Archive parameters retain
+  null scientific unknowns; inferred mass/radius and equilibrium/effective
+  temperatures are distinguished. Surface textures remain artist reconstructions,
+  not observations or evidence of oceans/life.
+- **Higher-resolution Earth and Moon focus.** Earth uses a 2K albedo map and the
+  focused solar bodies request high-resolution, manually rotatable sphere plates.
+  Eight planets and the Moon now have 2K sphere materials. Additional Solar
+  System Scope materials are attributed processed NASA-derived reconstructions
+  (including possible gap filling), not raw observing maps. Large textures load
+  on demand with a 4/6-map mobile/desktop budget. The Earth system adds a
+  true-distance comparison strip and the 3.67:1 diameter relation; named moons
+  have independent selection and measured reference scales.
+- **More room to zoom inside the solar view.** Automatic entry into a planet
+  system now waits until 5.2× the solar preset zoom (previously 2.4×), and the
+  planet-system framing expands with the solar fit so the transition never zooms
+  backward. Direct
+  body clicks and the existing wheel-out return thresholds are unchanged.
+- **A more open deep-sky chart.** Deep icons are capped smaller, the solar-to-deep radial share is rebalanced, same-direction objects receive a wider angular offset, and the minimum separation rises from 2.2% to 18% of the chart radius. Andromeda/M32/M110 and Virgo/Coma no longer touch; the full view keeps clear HUD margins.
+- **Complete scoped observation atlas.** All 70 deep route targets have object-specific
+  source-linked dossiers, observation histories, model caveats and 12 navigable
+  discovery milestones. The atlas supports name/type filters and empty results.
+  Cluster members can be drilled into, including Virgo → M87 → M87*.
+- **35 local observed images.** NASA's public library supplies deep-sky and
+  planet/moon plates up to 2048px, with per-file source, band, credit and licence.
+  A native image dialog keeps observed 2D imagery distinct from 3D schematics.
+- **Morphology, safety and regressions.** Thirteen model families replace the
+  one-size-fits-all spiral; Gaia BH1 remains dormant, pulsar beams are slowed
+  without flashing, and the Sun is shown only inside the Milky Way. Bounded
+  caches, mobile particle budgets, stale-hit clearing, real selected-planet zoom,
+  small-wheel retreat and immersive overlay hiding have regression coverage.
+  `npm run test:celestial` now joins the standard verification gate. A real Node
+  server restart regression also verifies that the persistence loader accepts v7
+  before migration, rather than archiving/resetting it before the migration runs.
 
 ## [1.8.0] - 2026-12-07
 

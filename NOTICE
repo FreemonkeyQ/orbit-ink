@@ -33,11 +33,37 @@ They are **not** MIT licensed. Retain this attribution if you reuse them.
 | --- | --- | --- |
 | `assets/earth.jpg` | NASA Johnson Space Center, Apollo 17 crew, AS17-148-22727. Colour adjusted. | NASA media usage guidelines |
 | `assets/moon.jpg` | NASA GSFC / Arizona State University, Lunar Reconnaissance Orbiter. Colour adjusted. | NASA media usage guidelines |
-| `assets/earth-map.jpg` | NASA Goddard Space Flight Center / Reto Stöckli and Robert Simmon. The Blue Marble (2002), `land_ocean_ice_cloud_2048.jpg`. Resized and JPEG-compressed. | NASA media usage guidelines |
+| `assets/earth-map.jpg` | Solar System Scope, `2k_earth_daymap.jpg`. JPEG-compressed. | [CC BY 4.0](https://www.solarsystemscope.com/textures/) |
 | `assets/moon-map.jpg` | NASA's Scientific Visualization Studio / Ernie Wright. CGI Moon Kit, `lroc_color_2k.jpg`, from LROC data by NASA/GSFC/Arizona State University. JPEG-compressed. | NASA media usage guidelines |
 | `assets/mars-map.jpg` | Courtesy NASA/JPL-Caltech/USGS. Viking Mars global mosaic, `mar0kuu2.jpg`. | [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) |
 | `assets/jupiter-map.jpg` | Courtesy NASA/JPL-Caltech. Voyager images processed by David Seal, `jup0vss1.jpg`. | [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) |
 | `assets/saturn-map.jpg` | Courtesy NASA/JPL-Caltech. Saturn artwork by Don Davis, `sat0fds1.jpg`. The depicted storms are fictional. | [JPL Image Use Policy](https://www.jpl.nasa.gov/jpl-image-use-policy/) |
+
+## High-resolution planetary materials
+
+`assets/mercury-map.jpg`, `assets/venus-map.jpg`, `assets/mars-hd-map.jpg`,
+`assets/jupiter-hd-map.jpg`, `assets/saturn-hd-map.jpg`, `assets/uranus-map.jpg`
+and `assets/neptune-map.jpg` are 2048×1024 equirectangular materials from
+[Solar System Scope](https://www.solarsystemscope.com/textures/), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The provider derives
+textures from NASA data and enhances colour or fills unmapped gaps with fictional
+terrain. These are processed reconstruction materials, not unmodified observing
+images; retain attribution and do not present filled gaps as measurements.
+The older NASA/JPL maps listed above are retained in the asset archive.
+
+## Observational image library
+
+The 35 images in `assets/observations/` were retrieved through NASA's public
+Image and Video Library API. Per-file original URL, title, observing band, credit,
+licence and dimensions are retained in [assets/celestial-media.json](assets/celestial-media.json).
+Images were resized (longest edge at most 2048 px) and WebP-encoded; no surface
+map or three-dimensional geometry is claimed for these photographs.
+
+NASA-hosted third-party material is not automatically public domain. NASA/JPL,
+NASA/ESA/STScI and other named collaborators retain the credits in the manifest;
+ESO material marked CC BY 4.0 requires attribution, a licence link and notice of
+modification. Retain the manifest when redistributing these assets. NASA logos
+are not included and no NASA endorsement is implied.
 
 ## Generated and original assets
 

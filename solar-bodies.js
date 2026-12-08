@@ -87,29 +87,38 @@
   }
   function tier(ctx,r){
     const t=ctx.getTransform(),px=r*2*Math.max(1,Math.min(2.5,Math.hypot(t.a,t.b),Math.hypot(t.c,t.d)));
-    return px<=42?48:px<=85?96:px<=152?168:px<=255?272:px<=416?416:px<=700?640:px<=1100?900:1280;
+    return px<=42?48:px<=85?96:px<=152?168:px<=255?272:px<=416?900:px<=700?1280:2048;
   }
   const scriptSource=document.currentScript?.src||document.baseURI;
-  for(const [key,body] of Object.entries(config)){
-    if(!body.map)continue;
+  const materials={mercury:'mercury',venus:'venus',mars:'mars-hd',jupiter:'jupiter-hd',saturn:'saturn-hd',uranus:'uranus',neptune:'neptune'};
+  for(const [key,map] of Object.entries(materials))Object.assign(config[key],{map,mapCredit:'Solar System Scope · CC BY 4.0 · NASA 衍生、增强与部分补绘'});
+  config.earth.mapCredit='Solar System Scope · CC BY 4.0 · NASA 衍生拼接';
+  config.moon.mapCredit='NASA SVS / LROC 全球拼接图';
+  const mapCache=new Map();
+  function trimMaps(limit,key){while(mapCache.size>limit){const old=[...mapCache.keys()].find(k=>!['earth','moon',key].includes(k))||mapCache.keys().next().value;delete config[old].pixels;plates.delete(old);live.delete(old);mapCache.delete(old);}}
+  function loadMap(key){
+    const body=config[key];if(!body?.map||body.pixels||body.loading||body.loadError)return;
+    body.loading=true;
     const source=new Image();source.decoding='async';
     source.onload=()=>{
-      // Pixel access may be denied on file://. The geometric plate still works there.
       try {
-        const c=canvas(Math.min(source.naturalWidth,960),Math.min(source.naturalWidth,960)/2);
-        const g=c.getContext('2d',{willReadFrequently:true});
-        g.drawImage(source,0,0,c.width,c.height);
-        body.pixels=g.getImageData(0,0,c.width,c.height);
-        plates.delete(key);
-      }catch{}
+        const limit=window.innerWidth<760?4:6;
+        trimMaps(limit-1,key);
+        const w=Math.min(source.naturalWidth,4096),h=Math.round(w*source.naturalHeight/source.naturalWidth),c=canvas(w,h),g=c.getContext('2d',{willReadFrequently:true});
+        g.drawImage(source,0,0,w,h);body.pixels=g.getImageData(0,0,w,h);mapCache.set(key,true);plates.delete(key);live.delete(key);
+      }catch{body.loadError=true;}
+      body.loading=false;window.CelestialUI?.invalidate?.();
     };
+    source.onerror=()=>{body.loading=false;body.loadError=true;window.CelestialUI?.invalidate?.();};
     source.src=new URL('assets/'+body.map+'-map.jpg',scriptSource).href;
   }
-  function sampleMap(key,body,nx,ny,nz,phase=0){
+  function mapInfo(key){const b=config[key];return {ready:!!b?.pixels,loading:!!b?.loading,error:!!b?.loadError,width:b?.pixels?.width||0,height:b?.pixels?.height||0,credit:b?.mapCredit||null,cacheSize:mapCache.size};}
+  loadMap('earth');loadMap('moon');
+  function sampleMap(key,body,nx,ny,nz,phase=0,latitude=0){
     const {pixels}=body,tilt=body.tilt||0,ct=Math.cos(tilt),st=Math.sin(tilt);
     const east=nx*ct+ny*st,north=nx*st-ny*ct;
-    const sn=Math.sin(body.lat),cn=Math.cos(body.lat);
-    const lon=Math.atan2(east,nz*cn-north*sn)+body.lon+phase;
+    const sn=Math.sin((body.lat||0)+latitude),cn=Math.cos((body.lat||0)+latitude);
+    const lon=Math.atan2(east,nz*cn-north*sn)+(body.lon||0)+phase;
     const lat=Math.asin(clamp(north*cn+nz*sn,-1,1));
     const u=((lon/tau+.5+1)%1)*pixels.width,v=clamp((.5-lat/Math.PI)*pixels.height,0,pixels.height-1);
     const x0=Math.floor(u),x1=(x0+1)%pixels.width,y0=Math.floor(v),y1=Math.min(y0+1,pixels.height-1);
@@ -211,7 +220,7 @@
       data[offset]=rgb[0];data[offset+1]=rgb[1];data[offset+2]=rgb[2];data[offset+3]=255*clamp((1-Math.sqrt(d))*n*.5+.46);
     }
     g.putImageData(pixels,0,0);
-    if(key==='mercury'||((key==='moon'||body?.crater)&&!body?.pixels))craters(g,n,body.seed);
+    if((key==='mercury'||key==='moon'||body?.crater)&&!body?.pixels)craters(g,n,body.seed);
     levels.set(n,c);return c;
   }
   // Rotation in radians per second. Gas giants turn faster than rocky worlds. The animated
@@ -220,11 +229,12 @@
   const spin={mercury:.020,venus:.015,earth:.055,moon:.012,mars:.050,jupiter:.110,saturn:.100,uranus:.070,neptune:.065,pluto:.030};
   const live=new Map();
   const fx={on:true,speed:1,cap:168,hz:30,coronaSpin:true};
-  function surfaceAt(key,n,phase,time){
-    const size=Math.min(n,fx.cap),body=config[key];
+  function surfaceAt(key,n,phase,time,cap=fx.cap,latitude=0){
+    const size=Math.min(n,cap),body=config[key];
+    phase=Math.round(phase*512)/512;latitude=Math.round(latitude*512)/512;
     const stamp=fx.hz>0?Math.floor(time*fx.hz):0;
     const slot=live.get(key);
-    if(slot&&slot.size===size&&slot.stamp===stamp)return slot.canvas;
+    if(slot&&slot.size===size&&slot.stamp===stamp&&slot.phase===phase&&slot.latitude===latitude)return slot.canvas;
     const c=slot&&slot.size===size?slot.canvas:canvas(size);
     const g=c.getContext('2d'),pixels=g.createImageData(size,size),data=pixels.data;
     const cs=Math.cos(phase),sn=Math.sin(phase);
@@ -234,15 +244,19 @@
       const z=Math.sqrt(1-d),offset=(j*size+i)*4;
       let rgb;
       if(key==='sun')rgb=photosphere(x,y,z,time);
-      else if(body.pixels)rgb=sampleMap(key,body,x,y,z,phase);
-      else rgb=generated(key,body,x*cs+z*sn,y,-x*sn+z*cs);
+      else if(body.pixels)rgb=sampleMap(key,body,x,y,z,phase,latitude);
+      else {
+        const ry=y*Math.cos(latitude)+z*Math.sin(latitude),rz=-y*Math.sin(latitude)+z*Math.cos(latitude);
+        rgb=generated(key,body,x*cs+rz*sn,ry,-x*sn+rz*cs);
+      }
       data[offset]=rgb[0];data[offset+1]=rgb[1];data[offset+2]=rgb[2];data[offset+3]=255*clamp((1-Math.sqrt(d))*size*.5+.46);
     }
     g.putImageData(pixels,0,0);
-    if(key==='mercury'||((key==='moon'||body?.crater)&&!body?.pixels)){
+    if((key==='mercury'||key==='moon'||body?.crater)&&!body?.pixels){
       g.save();g.translate(size/2,size/2);g.rotate(-phase);g.translate(-size/2,-size/2);craters(g,size,body.seed);g.restore();
     }
-    live.set(key,{canvas:c,size,stamp});
+    if(!live.has(key)&&live.size>=6)live.delete(live.keys().next().value);
+    live.delete(key);live.set(key,{canvas:c,size,stamp,phase,latitude});
     return c;
   }
   function shadow(n){
@@ -362,14 +376,15 @@
       const mx=x+ox*ct-oy*st,my=y+ox*st+oy*ct;
       const mr=Math.max(.55*moonScale,r*moon.size*moonScale);
       if(moon.key&&Object.hasOwn(config,moon.key)){
-        draw(ctx,moon.key,mx,my,mr,sunAngle,timeSeconds,{moons:false});
+        draw(ctx,moon.key,mx,my,mr,sunAngle,timeSeconds,{moons:false,hd:options.hd});
       }else{
         const g=ctx.createRadialGradient(mx-mr*.35,my-mr*.35,mr*.08,mx,my,mr*1.15);
         g.addColorStop(0,'#fff8ea');g.addColorStop(.30,moon.color||'#c9c2b5');g.addColorStop(.72,moon.color||'#9b9488');g.addColorStop(1,'#151a22');
         ctx.fillStyle=g;ctx.beginPath();ctx.arc(mx,my,mr,0,tau);ctx.fill();
       }
+      options.onMoon?.({...moon,x:mx,y:my,r:mr});
       if(showLabels){
-        const font=Math.max(9,Math.min(12,r*.032))+'px system-ui';
+        const font='12px system-ui';
         ctx.font=font;ctx.textAlign='left';ctx.textBaseline='middle';
         ctx.lineWidth=3;ctx.strokeStyle='#07111de8';ctx.strokeText(moon.name,mx+mr+3,my-2);
         ctx.fillStyle='rgba(210,228,233,.9)';ctx.fillText(moon.name,mx+mr+3,my-2);
@@ -380,10 +395,14 @@
   function draw(ctx,key,x,y,r,sunAngle,timeSeconds,options={}){
     if(!ctx||!(r>0)||!Number.isFinite(r)||!Number.isFinite(x)||!Number.isFinite(y))return;
     if(key!=='sun'&&!Object.hasOwn(config,key))return;
+    if(options.hd||r>32)loadMap(key);
+    trimMaps(window.innerWidth<760?4:6,key);
+    if(config[key]?.pixels&&(options.hd||r>32)){mapCache.delete(key);mapCache.set(key,true);}
     const n=tier(ctx,r),angle=Number.isFinite(sunAngle)?sunAngle:0,t=Number.isFinite(timeSeconds)?timeSeconds:0;
     ctx.save();ctx.translate(x,y);
     const anim=fx.on&&t>0;
-    const phase=anim?t*fx.speed*(spin[key]||0):0,clock=anim?t*fx.speed:0;
+    const orient=Number.isFinite(options.rotation)||Number.isFinite(options.latitude);
+    const phase=(options.rotation||0)+(anim?t*fx.speed*(spin[key]||0):0),clock=anim?t*fx.speed:0;
     if(key==='sun'){
       ctx.save();ctx.globalAlpha*=.965+.035*Math.sin(t*.48);
       if(anim&&fx.coronaSpin){
@@ -397,7 +416,7 @@
       if(air){
         ctx.save();ctx.rotate(angle);ctx.drawImage(atmosphere(air),-r*1.08,-r*1.08,r*2.16,r*2.16);ctx.restore();
       }
-      ctx.drawImage(anim?surfaceAt(key,n,phase,clock):surface(key,n),-r,-r,2*r,2*r);
+      ctx.drawImage(anim||orient?surfaceAt(key,n,phase,clock,options.hd?1024:fx.cap,options.latitude||0):surface(key,n),-r,-r,2*r,2*r);
       const maskRadius=r*(1+.83/n);
       ctx.save();ctx.rotate(angle);ctx.drawImage(shadow(n),-maskRadius,-maskRadius,2*maskRadius,2*maskRadius);
       if(air){
@@ -415,5 +434,10 @@
     ctx.save();ctx.globalAlpha*=.965+.035*Math.sin(t*.48);
     ctx.drawImage(corona(tier(ctx,r)),x-2.9*r,y-2.9*r,5.8*r,5.8*r);ctx.restore();
   }
-  window.SolarBodies={draw,drawCorona,fx,config};
+  const names={太阳:'sun',水星:'mercury',金星:'venus',地球:'earth',月球:'moon',火星:'mars',木星:'jupiter',土星:'saturn',天王星:'uranus',海王星:'neptune',冥王星:'pluto'};
+  const physical={moon:[1737.4,384400],phobos:[11.1,9376],deimos:[6.2,23463],io:[1821.6,421700],europa:[1560.8,671100],ganymede:[2634.1,1070400],callisto:[2410.3,1882700],enceladus:[252.1,237948],rhea:[763.8,527108],titan:[2574.7,1221870],iapetus:[734.5,3560820],miranda:[235.8,129900],ariel:[578.9,190900],umbriel:[584.7,266000],titania:[788.9,436300],oberon:[761.4,583500],triton:[1353.4,354759],proteus:[210,117647],nereid:[170,5513400],charon:[606,19596]};
+  config.earth.moons=[{name:'月球',key:'moon',orbit:2.4,size:1737.4/6371,period:60,phase:1.1}];
+  function keyFor(name){return names[name];}
+  function children(key){return (config[key]?.moons||[]).map(m=>({name:m.name,kind:'moon',solarKey:m.key,radiusKm:physical[m.key]?.[0]||null,orbitKm:physical[m.key]?.[1]||null,fact:`${m.name}是行星的天然卫星；平均轨道半径约 ${physical[m.key]?.[1]?.toLocaleString('zh-CN')||'未知'} km。轨道与动画速度在画面中压缩。`,sources:[{label:'NASA 太阳系观测资料',url:'https://science.nasa.gov/solar-system/'}]}));}
+  window.SolarBodies={draw,drawCorona,fx,config,keyFor,children,mapInfo};
 })();

@@ -10,9 +10,9 @@ const out = path.join(root, 'dist');
 
 const FILES = [
   'index.html',
-  'client.js', 'rules.js', 'logic.js', 'cosmos.js', 'expedition-map.js', 'solar-map.js', 'solar-bodies.js',
+  'client.js', 'rules.js', 'logic.js', 'deep-data.js', 'cosmos.js', 'deep-system.js', 'deep-view.js', 'expedition-map.js', 'solar-map.js', 'solar-bodies.js',
   'solar-geometry.js', 'universe3d.js', 'ship3d.js', 'hull.js', 'hangar.js', 'icons.js', 'avatars.js',
-  'i18n.js', 'fleet.js', 'practice-fleet.js',
+  'i18n.js', 'fleet.js', 'practice-fleet.js', 'celestial-ui.js',
   'style.css', 'hangar.css', 'fleet.css',
 ];
 

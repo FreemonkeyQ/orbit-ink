@@ -14,7 +14,7 @@
   const radiusKm = p => Math.hypot(p.x, p.y, p.z);
 
   const BODY_KEYS = {'太阳':'sun','水星':'mercury','金星':'venus','地球':'earth','月球':'moon','火星':'mars','木星':'jupiter','土星':'saturn','天王星':'uranus','海王星':'neptune','冥王星':'pluto'};
-  const EARTH_MOONS = [{name:'月球', key:'moon', orbit:2.4, size:.27, color:'#c9c3b5', period:60, phase:1.1}];
+  const EARTH_MOONS = [{name:'月球', key:'moon', orbit:2.4, size:1737.4/6371, color:'#c9c3b5', period:60, phase:1.1}];
   function solarIds() {
     const end = orbit().solarTourEnd ?? -1, ids = [];
     for (let i = 0; i <= end; i++) ids.push(i);
@@ -58,7 +58,7 @@
     const top = short ? 84 : Math.min(112, h * .16);
     const bottom = h - (short ? 116 : Math.min(142, h * .19));
     const cx = w * .50, cy = (top + bottom) / 2;
-    const maxR = Math.max(40, Math.min(w * .44, (bottom - top) * .475));
+    const maxR = Math.max(40, Math.min(w * .44, (bottom - top) * .50));
     const wp = waypoints(), rt = route();
     const LY = orbit().LY, AU = orbit().AU, solarEnd = orbit().solarTourEnd ?? -1;
     // Continuous compressed distance: a logarithmic radius with extra room for
@@ -66,7 +66,7 @@
     // without the 1e-4 AU to 1e10 ly span becoming unreadable.
     const dMin = .01 * AU, solarEdge = 2000 * AU;
     const dMax = Math.max(solarEdge * 10, ...wp.map(radiusKm)) * 1.05;
-    const R0 = maxR * .035, Rs = maxR * .40, R1 = maxR * .965;
+    const R0 = maxR * .02, Rs = maxR * .33, R1 = maxR * .98;
     const kSolar = Math.log10(solarEdge / dMin) || 1, kDeep = Math.log10(dMax / solarEdge) || 1;
     const at = km => km <= solarEdge
       ? R0 + (Rs - R0) * clamp(Math.log10(Math.max(km, dMin) / dMin) / kSolar, 0, 1)
@@ -84,15 +84,15 @@
       const len = Math.hypot(ux, uy) || 1;
       // A few real objects share almost the same sky direction. A tiny angular
       // offset separates their icons before the spacing relaxation runs.
-      const jitter = i > solarEnd ? ((((i * 37) % 13) - 6) / 6) * .028 : 0;
+      const jitter = i > solarEnd ? ((((i * 37) % 13) - 6) / 6) * .055 : 0;
       const ang = Math.atan2(uy / len, ux / len) + jitter;
       const rad = i === 0 ? 0 : at(km);
       return {i, x:cx + Math.cos(ang) * rad, y:cy + Math.sin(ang) * rad, ang, r:rad, km, kind:rt[i]?.kind, display:rt[i]?.display || 6};
     });
     // Keep a minimum readable gap between icons without changing the overall
     // distance order: nudge only the pairs that would overlap.
-    const minSep = maxR * .022;
-    for (let pass = 0; pass < 26; pass++) {
+    const minSep = maxR * .18;
+    for (let pass = 0; pass < 100; pass++) {
       for (let a = 1; a < base.length; a++) {
         for (let b = a + 1; b < base.length; b++) {
           const dx = base[b].x - base[a].x, dy = base[b].y - base[a].y, d = Math.hypot(dx, dy);
@@ -131,6 +131,15 @@
     if (k >= 1) m.goal = null;
   }
   function focus(m, target, w, h, extra = 1) {
+    const index=target?.body??target?.system;
+    if(Number.isInteger(index)&&index>(orbit().solarTourEnd??-1)&&m.owner?.canvas){
+      const name=route()[index]?.name;
+      if(window.DeepSystem?.has(name)||window.DeepView?.has(name)){
+        window.Cosmos.cameraCommand(m.owner.canvas,'body',index);return;
+      }
+    }
+    const solarKey=Number.isInteger(target?.body)?window.SolarBodies?.keyFor?.(route()[target.body]?.name):null;
+    if(solarKey&&m.owner?.canvas){window.Cosmos.cameraCommand(m.owner.canvas,'member',{...route()[target.body],solarKey});return;}
     setup(m, w, h);
     const l = m.layout; if (!l) return;
     const solar = fit(l, solarIds(), w, h, 1.12);
@@ -139,12 +148,12 @@
     else if (target && Number.isInteger(target.system)) {
       subject = target.system; stage = hasMoons(subject) ? 'planet' : 'body';
       const p = l.base[subject];
-      if (p) framing = {zoom:clamp(solar.zoom * (stage === 'planet' ? 1.6 : 3), stage === 'planet' ? 16 : 26, stage === 'planet' ? 44 : 70), ax:p.x, ay:p.y};
+      if (p) framing = {zoom:stage === 'planet' ? Math.min(44, Math.max(20, solar.zoom * 6.5)) : clamp(solar.zoom * 3, 26, 70), ax:p.x, ay:p.y};
       else {stage = 'solar'; subject = null; framing = solar;}
     } else if (target && Number.isInteger(target.body)) {
       subject = target.body; stage = 'body';
       const p = l.base[subject];
-      if (p) framing = {zoom:clamp(solar.zoom * 3, 26, 70), ax:p.x, ay:p.y};
+      if (p) framing = {zoom:Math.min(70, Math.max(26, solar.zoom * 6.2)), ax:p.x, ay:p.y};
       else {stage = 'solar'; subject = null; framing = solar;}
     } else if (target && Number.isInteger(target.from) && Number.isInteger(target.to)) {
       stage = 'leg'; framing = fit(l, [target.from, target.to], w, h, extra);
@@ -164,7 +173,7 @@
       const i = nearest(m, x, y, false);
       focus(m, i == null ? 'solar' : isSolar(i) ? 'solar' : {body:i}, l.w, l.h); return true;
     }
-    if (m.stage === 'solar' && zoom > m.stageZoom * 1.7) {
+    if (m.stage === 'solar' && zoom > m.stageZoom * 5.2) {
       const i = nearest(m, x, y, true) ?? nearest(m, l.cx, l.cy, true);
       if (i == null) return false;
       focus(m, {system:i}, l.w, l.h); return true;
@@ -244,8 +253,10 @@
   // Display size follows the real radius on a log scale: Jupiter is visibly
   // bigger than Earth, a nebula bigger than a planet, and nothing overflows.
   function bodyRadius(b, m) {
-    const phys = b?.radiusKm || (b?.kind === 'region' ? 1e8 : b?.kind === 'belt' ? 3e5 : b?.kind === 'cluster' ? 1e16 : 1e7);
-    const base = clamp(3 + 2.2 * Math.log10(Math.max(phys, 1) / 6371), 1.8, 22);
+    if(b?.kind==='probe')return 2.6*clamp(Math.sqrt(m.zoom),1,3.2);
+    const phys = b?.radiusKm || b?.compact?.display?.radiusKm || (b?.kind === 'region' ? 1e8 : b?.kind === 'belt' ? 3e5 : b?.kind === 'cluster' ? 1e16 : 1e7);
+    const deep=['galaxy','cluster','nebula','quasar','blackhole','neutronstar','region','star'].includes(b?.kind)&&b?.name!=='太阳';
+    const base = clamp(3 + 2.2 * Math.log10(Math.max(phys, 1) / 6371), 1.8, deep ? 13 : 22);
     return base * clamp(Math.sqrt(m.zoom), 1, 3.2);
   }
   function fleetPoints(m, s) {
@@ -387,12 +398,26 @@
         // across the chart while the framing tweens.
         const q = m.goal ? screenAt(m, p, m.goal.to.zoom, m.goal.to.panX, m.goal.to.panY) : screen(m, p);
         // A focused planet system or body keeps its moons, rings and labels.
-        const bigR = stage === 'planet' ? clamp(Math.min(s.w, s.h) * .12, 36, 130) : clamp(Math.min(s.w, s.h) * .22, 60, 280);
+        const area=s.deepBounds||{x:0,y:70,w:s.w,h:s.h-140};
+        q.x=area.x+area.w/2;q.y=area.y+area.h/2;
+        const bigR = stage === 'planet' ? clamp(Math.min(area.w,area.h) * .14, 28, 130) : clamp(Math.min(area.w,area.h) * .3, 40, 280);
         const key = BODY_KEYS[b?.name];
         if (key && window.SolarBodies) {
           // Static high-resolution plate: the tier follows the on-screen size.
-          window.SolarBodies.draw(c, key, q.x, q.y, bigR, 0, 0, {moons:true, orbits:true, labels:true, moonList:b?.name === '地球' ? EARTH_MOONS : undefined});
+          window.SolarBodies.draw(c, key, q.x, q.y, bigR, 0, 0, {moons:true, orbits:true, labels:true, hd:true, moonList:b?.name === '地球' ? EARTH_MOONS : undefined,onMoon:moon=>{
+            const member=window.SolarBodies.children(key).find(m=>m.solarKey===moon.key);
+            const x=q.x+moon.x,y=q.y+moon.y,r=Math.max(16,moon.r);
+            if(member)hit(s,x-r,y-r,r*2,r*2,{solarMember:member});
+          }});
         } else if (draw) draw(c, b.artId, q.x, q.y, bigR, t, true);
+        if(b?.name==='地球'&&stage==='planet'){
+          const length=Math.min(area.w*.72,700),sx=area.x+(area.w-length)/2,yy=area.y+area.h-24,er=length*6371/384400;
+          c.save();c.strokeStyle='#94bace88';c.setLineDash([3,5]);c.beginPath();c.moveTo(sx,yy);c.lineTo(sx+length,yy);c.stroke();c.restore();
+          window.SolarBodies.draw(c,'earth',sx,yy,er,0,0,{moons:false});
+          window.SolarBodies.draw(c,'moon',sx+length,yy,er*1737.4/6371,0,0,{moons:false});
+          labelText(c,area.w<560?'地月平均 384,400 km · 真实距离对比':'真实距离对比 · 地月平均 384,400 km · 30.1 个地球直径',sx,yy-22,'12px system-ui','#adc8d7');
+          if(area.w<560)labelText(c,'约 30.1 个地球直径',sx,yy-40,'12px system-ui','#adc8d7');
+        }
         const size = Math.max(12, bigR * 1.15);
         hit(s, q.x - size, q.y - size, size * 2, size * 2, {indices:[p.i]});
         occupied.push({x:q.x - bigR - 4, y:q.y - bigR - 4, w:bigR * 2 + 8, h:bigR * 2 + 8});

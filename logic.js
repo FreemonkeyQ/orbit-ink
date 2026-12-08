@@ -39,7 +39,7 @@ const legacyWaypoints = [
   sky('M81 星系群',11.6e6,148.888,69.065),sky('半人马座 A 星系群',12e6,201.365,-43.019),
   sky('室女座星系团',54e6,187.706,12.391)
 ];
-export const physicsVersion = 7;
+export const physicsVersion = 8;
 export const legacyWaypointNames = legacyWaypoints.map(p => p.name);
 const radiusKm=p=>Math.hypot(p.x,p.y,p.z);
 
@@ -209,8 +209,18 @@ const deep=[
   sky('TON 618',10.4e9,184.000,31.000),
   sky('J0529-4351',12.0e9,82.360,-43.900),
   sky('GN-z11',13.4e9,189.100,62.240),
+  sky('TRAPPIST-1',40.7,346.6224,-5.0414),
+  sky('飞马座51',50.9,344.3666,20.7688),
+  sky('巨蟹座55',41.0,133.1492,28.3308),
+  sky('波江座ε',10.5,53.2325,-9.4583),
+  sky('开普勒-90',2545.0,284.4335,49.3052),
+  sky('PDS 70',370.0,212.0423,-41.3979),
+  sky('PSR B1919+21',2283.0,290.4367,21.8839),
+  sky('Gaia BH1',1560.0,262.1708,-0.5810),
+  sky('天鹅座 X-1',7200.0,299.5904,35.2016),
   sky('史蒂文森 2-18',18900,279.760,-6.100)
 ];
+const v7Waypoints = ["太阳","水星","金星","月球","地球","火星","灶神星","小行星带","谷神星","木星","土星","天王星","海王星","哈雷彗星","冥王星","柯伊伯带","日球层顶","奥尔特云","帕克太阳探测器","贝皮科伦坡","嫦娥五号","天问一号","朱诺号","卡西尼号","罗塞塔号","隼鸟2号","新视野号","旅行者1号","旅行者2号","先驱者10号","先驱者11号","比邻星","南门二","巴纳德星","天狼星","织女星","螺旋星云","昴星团","参宿七","猎户座大星云","马头星云","参宿四","猫眼星云","海山二","船底座星云","蝴蝶星云","礁湖星云","创生柱","UY Scuti","环状星云","蟹状星云","银河系中心","人马座矮椭球星系","蜘蛛星云","小麦哲伦云","大麦哲伦云","WOH G64","银河系边缘","大犬座矮星系","狮子 I 矮星系","天龙座矮星系","NGC 6822","WLM","玉夫座矮星系","天炉座矮星系","M110","M32","仙女座星系","三角座星系","本星系群边缘","涡状星系","室女座星系团","黑眼星系","触须星系","草帽星系","南风车星系","半人马座 A","玉夫座星系","天炉座星系团","雪茄星系","波德星系","GN-z11","TON 618","后发座星系团","3C 273","大引力源","拉尼亚凯亚超星系团","车轮星系","斯蒂芬五重星系","英仙座星系团","J0529-4351","史蒂文森 2-18"];
 const finalStar='史蒂文森 2-18';
 const skyAngle=p=>{
   const r=Math.hypot(p.x,p.y,p.z)||1, tilt=23.4393*rad;
@@ -601,10 +611,28 @@ export function advanceRealSeconds(s,seconds) {
   return s;
 }
 export function migrateFlight(s) {
-  // The solar-system tour is a new physics model; older fixed-route saves cannot be
-  // mapped onto it, so they start a fresh vessel instead of teleporting.
+  // A v7 ship belongs to the same 92 named stops; v8 only inserts deep-sky
+  // stations ahead of the finale. Map by station name, then preserve the leg's
+  // completion ratio instead of teleporting the vessel.
   if(!s)return null;
-  return s.physicsVersion===physicsVersion?s:null;
+  if(s.physicsVersion===physicsVersion)return s;
+  if(s.physicsVersion!==7)return null;
+  const oldName=v7Waypoints[s.index];
+  const index=indexByName.get(oldName);
+  if(!Number.isInteger(index))return null;
+  const oldTo=Number.isInteger(s.transferTo)?v7Waypoints[s.transferTo]:null;
+  const to=oldTo?indexByName.get(oldTo):null;
+  const progress=Number.isFinite(s.progress)?s.progress:Number.isFinite(s.legTravelKm)&&Number.isFinite(s.legDistanceKm)&&s.legDistanceKm>0?s.legTravelKm/s.legDistanceKm:0;
+  s.index=index;
+  s.transferTo=Number.isInteger(to)?to:null;
+  s.physicsVersion=physicsVersion;
+  const leg=s.transferTo!=null?activeLeg(s):null;
+  if(leg){
+    s.legTravelKm=leg.distanceKm*Math.max(0,Math.min(1,progress));
+    s.remainingKm=leg.distanceKm-s.legTravelKm;
+  }
+  telemetry(s);
+  return s;
 }
 export function compareTravel(a,b) {
   if(a.drivePhase==='complete' && b.drivePhase==='complete')return a.elapsed-b.elapsed;

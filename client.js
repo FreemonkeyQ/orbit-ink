@@ -557,6 +557,7 @@ addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return;
  if(tour.active&&e.code==='Escape'){e.preventDefault();stopJourney();return;}
  if(e.code==='Escape'&&C.cameraInfo(stage)?.mode==='body'){e.preventDefault();C.cameraCommand(stage,'back');return;}
+ if(document.body.classList.contains('celestial-inspection')&&!['Escape','KeyF'].includes(e.code))return;
  if(e.code==='KeyF'||(e.code==='Escape'&&document.body.classList.contains('ui-hidden'))){if(!e.repeat)setImmersive(!document.body.classList.contains('ui-hidden'));return;}
  if(e.code==='ArrowUp' && !e.repeat){e.preventDefault();mainAction();return;}
  if(e.code==='Space'&&(!e.target.closest('button,a,input,select')||e.target.closest('#start'))){e.preventDefault();if(!e.repeat)mainAction();}
@@ -573,18 +574,29 @@ modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundin
 modal.addEventListener('close',()=>{setNav('deck');prev=performance.now();});
 function atlas(index=state.index){
  selectedStation=index;
- dialog('星际图鉴','STAR ATLAS','<p class="dialog-intro">已抵达 '+discoveries.size+' / '+route.length+' 个航点。这里从太阳系一直排到已知最大的恒星；点击任意天体查阅档案。深空位置与距离参考 NASA/JPL、SIMBAD 和 Wikipedia。</p><article id="fact" class="fact-panel"></article><div class="atlas-list">'+route.map((n,i)=>'<button class="atlas-item" data-idx="'+i+'"><canvas></canvas><span><b>'+h(n.name)+'</b><small>'+h(n.en)+'</small></span><span class="stamp">'+(discoveries.has(n.name)?'✓':pad(i+1))+'</span></button>').join('')+'</div>','atlas');
+ dialog('星际图鉴','STAR ATLAS','<p class="dialog-intro">已抵达 '+discoveries.size+' / '+route.length+' 个航点。精选人类观测档案：实测资料、结构重建与艺术家构想分别标注，未知参数不作实测。</p><article id="fact" class="fact-panel"></article>'+window.CelestialUI.timelineHTML()+'<div class="atlas-tools"><label for="atlas-search">查找天体</label><input id="atlas-search" type="search" placeholder="中文名 / 英文名" autocomplete="off"><label for="atlas-kind">类型</label><select id="atlas-kind"><option value="all">全部</option><option value="star">恒星 / 恒星系统</option><option value="galaxy">星系</option><option value="cluster">星团 / 星系团</option><option value="nebula">星云</option><option value="blackhole">黑洞 / 类星体</option><option value="neutronstar">中子星</option><option value="solar">太阳系</option><option value="probe">探测器</option></select></div><p id="atlas-count" class="atlas-empty" role="status"></p><div class="atlas-list">'+route.map((n,i)=>'<button class="atlas-item" data-idx="'+i+'"><canvas></canvas><span><b>'+h(n.name)+'</b><small>'+h(n.en)+'</small></span><span class="stamp">'+(discoveries.has(n.name)?'✓':pad(i+1))+'</span></button>').join('')+'</div>','atlas');
  function reveal(i){
   selectedStation=i;const n=route[i];
   const order=L.tourOrder||[],pos=order.indexOf(i),nextIdx=pos>=0?order[pos+1]:null,next=nextIdx!=null?route[nextIdx]:null;
   const a=L.waypoints?.[i],b=L.waypoints?.[nextIdx];
   const distance=a&&b?Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z):NaN;
-  const mission=n.missions?.length?'<div class="mission-block"><span>人类探测任务</span><div class="mission-chips">'+n.missions.map(m=>'<i>'+h(m)+'</i>').join('')+'</div></div>':'';
-  $('fact').innerHTML='<h3>'+h(n.name)+'</h3><span class="mono">'+pad(i+1)+' / '+h(n.en.toUpperCase())+' · '+h(n.type)+'</span><p class="fact">'+h(n.fact)+'</p>'+mission+'<p class="fact">'+(next?'下一站 '+h(next.name)+' · '+h(lengthLabel(distance)):'远征终点')+'</p><button class="body-inspect" id="inspect-body">'+inkIcon('orbit')+'在星图中查看</button>';
+  window.CelestialUI.mount($('fact'),n);
+  $('fact').insertAdjacentHTML('beforeend','<p class="fact">'+(next?'下一站 '+h(next.name)+' · '+h(lengthLabel(distance)):'远征终点')+'</p><button class="body-inspect" id="inspect-body">'+inkIcon('orbit')+'在星图中查看</button>');
   $('inspect-body').onclick=()=>{modal.close();C.cameraCommand(stage,'chart-body',i);};
   $('dlg-body').querySelectorAll('.atlas-item').forEach((b,k)=>{b.classList.toggle('here',k===i);b.setAttribute('aria-pressed',String(k===i));});
  }
  $('dlg-body').querySelectorAll('.atlas-item').forEach((b,i)=>{C.thumbnail(b.querySelector('canvas'),i);b.onclick=()=>{reveal(i);modal.scrollTop=0;};});reveal(selectedStation);
+ window.CelestialUI.bindTimeline($('dlg-body'));
+ function filterAtlas(){
+  const query=$('atlas-search').value.trim().toLowerCase(),kind=$('atlas-kind').value;let count=0;
+  $('dlg-body').querySelectorAll('.atlas-item').forEach((button,i)=>{
+   const record=route[i];const type=kind==='all'||kind==='solar'&&i<=L.solarChartEnd||kind==='blackhole'&&['blackhole','quasar'].includes(record.kind)||record.kind===kind;
+   const visible=type&&[record.name,record.en,record.type].join(' ').toLowerCase().includes(query);
+   button.hidden=!visible;if(visible)count++;
+  });
+  $('atlas-count').textContent=count?count+' 个匹配天体':'没有匹配天体，请调整名称或类型';
+ }
+ $('atlas-search').oninput=filterAtlas;$('atlas-kind').onchange=filterAtlas;filterAtlas();
 }
 function record(outcome,from=state){
  const key=world && from.startedAt ? net.id()+'-'+from.startedAt+'-'+outcome : null;
@@ -601,7 +613,7 @@ function logbook(){
 function help(){
  const items=[
  ['pencil','建造自己的舰队','在「我的机库」点「新建飞船」，机头朝右绘制。可以保留手绘或使用 AI 精绘，然后存入机库或直接发射。再建一艘时，之前放飞的船会继续飞。'],
- ['orbit','查看星图','沿着从太阳向外的航线可依次找到各站。切换到星位图可看同一历元的天体方位。拖动平移，滚轮或双指缩放，按住 Shift 拖动可旋转。'],
+ ['orbit','查看星图','主航图始终俯视。点恒星系统、星云或星系进入结构检视；点行星、卫星或成员可继续下钻。拖动或方向键旋转，滚轮与加减键缩放，Esc 或缩出退回父层。观测档案提供名称、参数、来源与真实影像。'],
  ['timer','按真实时间飞行','现实经过一秒，航行时钟也经过一秒。点机库里的船可切换操控。P 可暂停当前船，其他船继续飞行。'],
  ['rocket','永久提升航速','空格、↑ 或脉冲按钮给当前船的巡航速度永久增加 10 m/s，最后一次最多加至航段上限。引擎逐步提速，接近航点时自动制动。点航速可看剩余距离和预计航时。'],
  ['rank','查看附近飞船','星图标出当前操控的船和附近飞船的实速。点航速可调整附近飞船的显示数量，打开舰队排名可追踪任意一艘船。']];

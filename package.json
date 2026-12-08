@@ -1,6 +1,6 @@
 {
   "name": "orbit-ink",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "private": true,
   "description": "Orbit Ink / Star Manuscript — draw a spaceship and fly it from the Sun to the Virgo Cluster in a shared airspace. Zero dependencies.",
   "license": "MIT",
@@ -11,7 +11,8 @@
     "start": "node server.mjs",
     "check": "node scripts/check-rules-sync.mjs",
     "test": "node scripts/integration.mjs",
-    "verify": "npm run check && npm run test:hull && npm test",
+    "verify": "npm run check && npm run test:hull && npm run test:celestial && npm test",
+    "test:celestial": "node scripts/celestial-test.mjs",
     "worker:dev": "npx --yes wrangler@4.171.0 dev --local --port 8799",
     "worker:assets": "node worker/build-assets.mjs",
     "worker:deploy": "npx --yes wrangler@4.171.0 deploy",

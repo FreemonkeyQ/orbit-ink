@@ -239,7 +239,7 @@
     [/^整备中$/, () => 'Standing by'],
     [/^已暂停$/, () => 'Paused'],
     [/^已抵达$/, () => 'Arrived'],
-    [/^全程巡游完成 · \d+ 站$/, () => 'Grand tour complete · 91 stops'],
+    [/^全程巡游完成 · (\d+) 站$/, m => 'Grand tour complete · ' + m[1] + ' stops'],
     [/^全程巡游 · \d+\/\d+( · 暂停)?$/, () => 'Grand tour'],
     [/^全程巡游  \/  \d+$/, () => 'Grand tour'],
     [/^已结束$/, () => 'Finished'],
