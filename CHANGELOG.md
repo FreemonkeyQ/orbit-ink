@@ -6,6 +6,55 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-08
+
+### Added
+
+- **Licensed observed images are the default for resolved deep-sky objects.**
+  Galaxies, nebulae and clusters with a cleared NASA/ESA image now open on the
+  two-dimensional observed plate; clicking the plate opens the full-resolution
+  image, and a button switches back to the 3D structure reconstruction. Added
+  credited maps for M81, M83, M64, the Antennae and NGC 253 (NASA/JPL, Hubble,
+  ESA/Hubble and ESO/VLT MUSE); credits and source links live in
+  `assets/celestial-media.json` and each object's dossier.
+
+- **Pointer-centred zoom and a designed chart cursor.** Wheel zoom now keeps
+  the point under the mouse fixed. In the expedition overview, the chart enters
+  a body only when the pointer is actually over its icon or name label; empty
+  space keeps zooming to the 70× limit instead of grabbing the nearest body.
+  The canvas uses custom reticle, target and rotate cursors.
+
+- **The main chart orbits in 3D.** The expedition chart now places every
+  waypoint at its real sky direction times the existing compressed radius, so
+  ecliptic height is preserved. The default camera is the familiar top-down
+  view; dragging orbits 360° horizontally and ±87° vertically, Shift-drag pans,
+  and double-click or the Top-view control returns to the top view. Distance rings stay in the ecliptic
+  plane; the route follows the compressed sky sphere instead of cutting chords.
+
+- **Expedition chart scale lenses.** A compact lens bar above the chart focuses
+  one distance band — inner solar system, outer planets, nearby stars, the
+  Milky Way, the Local Group or the cosmic web — and expands it linearly while
+  compressing everything else. The route, sky directions and click targets are
+  unchanged; bodies outside the active band are dimmed. “Full route” returns to
+  the continuous logarithmic chart (the default). The lens bar is now one always-visible scale ladder: the current-leg camera
+  joins the distance scales, the old solar-system camera is merged into the
+  inner-solar lens, and the full-expedition entry into “Full route”. The
+  redundant top-right view dropdown and the separate ship-close-up rung are
+  removed; back-to-ship stays available from the ship HUD.
+
+### Changed
+
+- **Planet views tell the truth about distances and spin.** Planet systems now
+  place moons at their real mean orbits on a face-on diagram (Earth–Moon is
+  60.3 planet radii) while the planet and moons keep a labelled display floor,
+  so true spacing no longer turns Earth and the Moon into dots. The second click
+  opens an in-chart globe with drag rotation, top/oblique/side presets, sidereal rotation mapped to a visible display speed (retrograde
+  Venus and Uranus included), and persistent landmark lists for the Great Red
+  Spot, Olympus Mons, Everest and other named features. Selecting a landmark
+  turns it to the centre and zooms in; a permanent list also includes landmarks
+  on the far side, and an explicit return button (or empty space) restores the
+  full globe.
+
 ## [1.10.0] - 2026-12-08
 
 ### Added

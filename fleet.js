@@ -92,32 +92,10 @@
     const command=(mode,id)=>window.Cosmos?.cameraCommand?.(stage,mode,id);
     const minus = button('−','fk-zoom',()=>command('out'),'缩小星图');
     const plus = button('+','fk-zoom',()=>command('in'),'放大星图');
-    const subject=()=>world?selected || currentId():config?.practiceFocus?.();
-    const picker = element('details','fk-view-picker');
-    const summary = element('summary');
-    summary.setAttribute('aria-label','切换星图视角');
-    summary.innerHTML = window.inkIcon('orbit') + '<span>远征全图</span>' + window.inkIcon('chevron');
-    const list = element('div','fk-view-list');
-    const modes = [['near','飞船近景'],['leg','当前航段'],['system','太阳系'],['expedition','远征全图']];
-    for (const [mode, title] of modes) {
-      const choice = button(title,'fk-home',() => {
-        command(mode, subject());
-        picker.open = false;
-        summary.focus({preventScroll:true});
-      });
-      choice.dataset.mode = mode;
-      choice.setAttribute('aria-pressed',String(mode === 'solar'));
-      list.append(choice);
-    }
-    picker.append(summary,list);
-    picker.addEventListener('keydown',event => {
-      if (event.key === 'Escape') {event.stopPropagation(); picker.open = false; summary.focus();}
-    });
-    document.addEventListener('pointerdown',event => {if (picker.open && !picker.contains(event.target)) picker.open = false;});
     const controls=element('div','fk-camera-controls fk-viewport-controls map-tools');
     controls.setAttribute('role','group');
-    controls.setAttribute('aria-label','星图相机');
-    controls.append(picker,minus,plus);
+    controls.setAttribute('aria-label','星图缩放');
+    controls.append(minus,plus);
     stage?.parentElement.append(controls);
   }
   function mountLeaderboard() {

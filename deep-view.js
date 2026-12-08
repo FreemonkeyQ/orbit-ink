@@ -404,21 +404,29 @@
       s.deepLabels.push({x0: left, y0: top, x1: left + size, y1: top + size, type: 'snapshot'});
     }
   }
+  function observationMode(s, r) {
+    if (s.observationOverride === 'image' || s.observationOverride === 'structure') return s.observationOverride;
+    return window.CelestialMedia?.get?.(r.name) ? 'image' : 'structure';
+  }
   function observedPlate(ctx, s, b, r) {
     const image = window.CelestialMedia?.texture?.(r.name);
     const iw = image?.naturalWidth || image?.width, ih = image?.naturalHeight || image?.height;
     if (!iw || !ih || image.complete === false) return false;
     const scale = Math.min((b.w - 16) / iw, Math.max(1, b.h - 90) / ih);
+    const x = b.x + (b.w - iw * scale) / 2, y = b.y + 28, w = iw * scale, h = ih * scale;
     // Deliberately no camera transform: this is a registered observed plate, not 3D.
-    ctx.drawImage(image, b.x + (b.w - iw * scale) / 2, b.y + 28, iw * scale, ih * scale);
-    caption(ctx, s, b, `${r.name} · NASA 观测图像 · 二维照片（不可旋转为三维）`, b.y + b.h - 48);
+    ctx.drawImage(image, x, y, w, h);
+    s.deepHits.push({x0:x, y0:y, x1:x + w, y1:y + h, photo:r.name});
+    const entry = window.CelestialMedia?.get?.(r.name);
+    const kind = entry?.kind === 'artist-concept' ? '艺术家重建' : '观测影像';
+    caption(ctx, s, b, `${r.name} · ${kind} · 二维公开影像（点击查看原图）`, b.y + b.h - 48);
     return true;
   }
   function info(s) {
     const r = targetFor(s);
     if (!r) return {target: null, model: null, particleCount: 0, memberCount: 0, cacheSize: models.size, projection: null};
     const b = boundsFor(s), m = getModel(r, s, b), cam = camera(s, b, m);
-    return {target: r.name, model: m.type, particleCount: m.points.length, memberCount: m.members.length, cacheSize: models.size, jets:!!m.jets,accretion:!!m.accretion,dormant:!!m.dormant, projection: s.observationMode === 'image' ? {...cam.description, mode: 'observed-plate'} : cam.description};
+    return {target: r.name, model: m.type, particleCount: m.points.length, memberCount: m.members.length, cacheSize: models.size, jets:!!m.jets,accretion:!!m.accretion,dormant:!!m.dormant, projection: observationMode(s, r) === 'image' ? {...cam.description, mode: 'observed-plate'} : cam.description};
   }
   function draw(ctx, s, t) {
     s.deepHits = []; s.deepLabels = [];
@@ -426,13 +434,15 @@
     if (!r || solar(r)) return;
     const b = boundsFor(s);
     if (b.w < 28 || b.h < 60) return;
+    if (s.observationTarget !== r.name) {s.observationTarget = r.name; s.observationOverride = null;}
+    const mode = observationMode(s, r);
     const m = getModel(r, s, b), cam = camera(s, b, m);
     const time = reducedMotion?.matches ? 0 : finite(t, 0);
     ctx.save();
     try {
       ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip();
       text(ctx, s, b, `${r.name} · ${titles[m.type]}`, b.x + b.w / 2, b.y + 5, '#e5eef5', {center: true, bold: true, fixed: true});
-      if (s.observationMode === 'image' && observedPlate(ctx, s, b, r)) return;
+      if (mode === 'image' && observedPlate(ctx, s, b, r)) return;
       let footerY = b.y + b.h - (b.w < 450 ? 78 : 60);
       footerY = caption(ctx, s, b, status, footerY);
       let detail = '拖动旋转 · 滚轮缩放 · 所有空间关系为示意';
@@ -440,7 +450,7 @@
         const period = m.data.periodSeconds || r.periodSeconds || window.DeepData?.compact?.[r.name]?.periodSeconds;
         detail = `事实周期：${period ? period + ' 秒' : '未登记'} · 波束显示慢放：4 秒/圈（无闪烁）`;
       } else if (m.type === 'blackhole') detail = m.dormant ? '休眠黑洞与伴星双星 · 无吸积盘 / 喷流' : m.accretion ? `吸积盘示意${m.jets ? ' · 已记录喷流' : ' · 无已记录喷流'}` : '事件视界示意 · 未添加未经记录的吸积盘或喷流';
-      if (s.observationMode === 'image') detail = '观测图像尚未就绪 · 当前显示结构重建';
+      if (mode === 'image') detail = '观测图像尚未就绪 · 当前显示结构重建';
       caption(ctx, s, b, detail, footerY);
       // Keep projected matter out of the title/caption strip as well as the HUD.
       const scene = {x: b.x, y: b.y + 28, w: b.w, h: Math.max(0, b.h - 110)};

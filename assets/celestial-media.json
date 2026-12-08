@@ -418,5 +418,65 @@
     "wavelength": "组合",
     "width": 1920,
     "height": 1920
+  },
+  "波德星系": {
+    "path": "assets/observations/bodes.webp",
+    "title": "波德星系 M81：Spitzer、Hubble 与 GALEX 合成观测",
+    "credit": "NASA/JPL-Caltech/ESA/Harvard-Smithsonian CfA",
+    "source": "https://images-assets.nasa.gov/image/PIA09579/collection.json",
+    "original": "https://images-assets.nasa.gov/image/PIA09579/PIA09579~large.jpg",
+    "license": "NASA media guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media/)",
+    "kind": "observation",
+    "wavelength": "红外 / 紫外 / 可见光",
+    "width": 1920,
+    "height": 1482
+  },
+  "南风车星系": {
+    "path": "assets/observations/southern-pinwheel.webp",
+    "title": "南风车星系 M83：哈勃可见光全景（2014）",
+    "credit": "NASA, ESA, and the Hubble Heritage Team (STScI/AURA)",
+    "source": "https://images-assets.nasa.gov/image/GSFC_20171208_Archive_e001262/collection.json",
+    "original": "https://images-assets.nasa.gov/image/GSFC_20171208_Archive_e001262/GSFC_20171208_Archive_e001262~orig.jpg",
+    "license": "NASA media guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media/)",
+    "kind": "observation",
+    "wavelength": "可见光",
+    "width": 1920,
+    "height": 1920
+  },
+  "黑眼星系": {
+    "path": "assets/observations/black-eye.webp",
+    "title": "黑眼星系 M64：哈勃 PHANGS 观测",
+    "credit": "ESA/Hubble & NASA & the PHANGS-HST Team；图像处理致谢 Judy Schmidt",
+    "source": "https://apod.nasa.gov/apod/ap210329.html",
+    "original": "https://assets.science.nasa.gov/content/dam/science/cds/apod/apod/2021/march/M64_Hubble_4032.jpg",
+    "license": "ESA/Hubble CC BY 4.0 (https://esahubble.org/about/copyright/)",
+    "kind": "observation",
+    "wavelength": "可见光",
+    "width": 1920,
+    "height": 1659
+  },
+  "触须星系": {
+    "path": "assets/observations/antennae.webp",
+    "title": "触须星系 NGC 4038/4039：哈勃观测",
+    "credit": "NASA, ESA, and the Hubble Heritage Team (STScI/AURA)",
+    "source": "https://images-assets.nasa.gov/image/GSFC_20171208_Archive_e001327/collection.json",
+    "original": "https://images-assets.nasa.gov/image/GSFC_20171208_Archive_e001327/GSFC_20171208_Archive_e001327~orig.jpg",
+    "license": "NASA media guidelines (https://www.nasa.gov/nasa-brand-center/images-and-media/)",
+    "kind": "observation",
+    "wavelength": "可见光",
+    "width": 1280,
+    "height": 1271
+  },
+  "玉夫座星系": {
+    "path": "assets/observations/sculptor-galaxy.webp",
+    "title": "玉夫座星系 NGC 253：VLT MUSE 千色观测（2025）",
+    "credit": "ESO/E. Congiu et al.",
+    "source": "https://www.eso.org/public/news/eso2510/",
+    "original": "https://cdn.eso.org/images/large/eso2510a.jpg",
+    "license": "ESO CC BY 4.0 (https://www.eso.org/public/archives/images/usage/)",
+    "kind": "observation",
+    "wavelength": "可见光 / 积分场光谱",
+    "width": 1920,
+    "height": 544
   }
 }

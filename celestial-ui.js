@@ -54,7 +54,7 @@
       if (record.radiusKm > 0) rows.push([['galaxy','nebula','cluster','region'].includes(record.kind) ? '代表尺度 / 半径' : '半径', number(record.radiusKm) + ' km']);
       if (structure?.massSolar) rows.push(['质量', number(structure.massSolar) + ' M☉']);
       if (structure?.periodSeconds) rows.push(['实际自转周期', number(structure.periodSeconds) + ' 秒（动画降速示意）']);
-      if (record.name === '地球' || record.name === '月球') rows.push(['地月平均距离', '384,400 km · 约 30.1 个地球直径'], ['地月直径比', '3.67 : 1 · 轨道在画面中压缩']);
+      if (record.name === '地球' || record.name === '月球') rows.push(['地月平均距离', '384,400 km · 约 30.1 个地球直径'], ['地月直径比', '3.67 : 1 · 卫星轨道按真实距离']);
     }
     const heading = planet ? `${record.name} ${planet.key}` : record.name;
     const fact = planet ? `${planet.type}。地表、云层、海洋均为艺术家构想，宜居带不等于已发现生命或海洋。` : record.fact;

@@ -27,6 +27,17 @@
     <button id="open-menu" class="sky-tool" title="菜单" aria-label="菜单"><i data-i="menu"></i></button>
    </nav>
   </header>
+  <div id="chart-lenses" class="chart-lenses" aria-label="尺度镜头">
+   <span class="lens-label">尺度镜头</span>
+   <button type="button" class="lens-chip" data-scale="leg" aria-pressed="false">航段</button>
+   <button type="button" class="lens-chip" data-scale="planets" aria-pressed="false">内太阳系</button>
+   <button type="button" class="lens-chip" data-scale="outer" aria-pressed="false">外行星</button>
+   <button type="button" class="lens-chip" data-scale="stars" aria-pressed="false">邻星</button>
+   <button type="button" class="lens-chip" data-scale="galaxy" aria-pressed="false">银河系</button>
+   <button type="button" class="lens-chip" data-scale="group" aria-pressed="false">本星系群</button>
+   <button type="button" class="lens-chip" data-scale="web" aria-pressed="false">宇宙网</button>
+   <button type="button" class="lens-chip" data-scale="full" aria-pressed="true">全航程</button>
+  </div>
   <div class="solar-caption" hidden>
    <label class="solar-heading"><select id="solar-object" aria-label="在太阳系中定位天体"><option value="all">太阳系</option></select><i data-i="chevron"></i></label>
    <span id="solar-meta">航线示意 · 天体与间距非等比</span>
@@ -35,7 +46,7 @@
   <aside id="sky-leaderboard" class="sky-leaderboard" aria-label="共享空域排行榜" hidden></aside>
   <button id="self-camera" class="look-self" hidden>回到我的飞船</button>
   <button id="body-back" class="body-back" title="返回上一视角（Esc）" hidden><i data-i="undo"></i><span>返回</span></button>
-   <div id="deep-presets" class="deep-presets" hidden aria-label="当前天体观察角度"><button data-view="top">俯视</button><button data-view="oblique">斜视</button><button data-view="side">侧视</button></div>
+   <div id="deep-presets" class="deep-presets" hidden aria-label="当前天体观察角度"><button data-view="top">俯视</button><button data-view="oblique">斜视</button><button data-view="side">侧视</button><button data-observation aria-pressed="false">观测影像</button></div>
    <aside id="celestial-dossier" class="celestial-dossier" aria-label="当前天体观测档案" hidden></aside>
   <div class="flight-hud">
    <div class="hud-destination"><div class="loc-label"><i data-i="locator"></i><span id="sector">SOL SYSTEM</span></div>

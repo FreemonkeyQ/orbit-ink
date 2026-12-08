@@ -354,10 +354,18 @@
     if((key==='mercury'||key==='moon'||body?.crater)&&!body?.pixels)craters(g,n,body.seed);
     levels.set(n,c);return c;
   }
-  // Rotation in radians per second. Gas giants turn faster than rocky worlds. The animated
-  // plate is capped and re-rendered at a fixed rate: rotation is slow enough that between
-  // re-renders the surface moves well under a pixel, so the blit stays smooth at any size.
-  const spin={mercury:.020,venus:.015,earth:.055,moon:.012,mars:.050,jupiter:.110,saturn:.100,uranus:.070,neptune:.065,pluto:.030};
+  // Sidereal rotation periods in hours; negative means retrograde. The display speed
+  // keeps the real ordering (Jupiter fast, Venus slow) but compresses the range with a
+  // 0.6 power so every world shows perceptible rotation. Earth turns once per 18 s.
+  const spinPeriod={mercury:1407.6,venus:-5832.5,earth:23.934,moon:655.7,mars:24.62,jupiter:9.925,saturn:10.66,uranus:-17.24,neptune:16.11,pluto:-153.3};
+  function spinRate(key){
+    const period=spinPeriod[key];
+    if(!period)return .034;
+    const sign=period<0?-1:1;
+    const relative=Math.pow(23.934/Math.abs(period),.6);
+    return sign*Math.max(.3,relative)*tau/18;
+  }
+  function spinPhase(key,t){return fx.on&&t>0?t*fx.speed*spinRate(key):0;}
   const live=new Map();
   const fx={on:true,speed:1,cap:168,hz:30,coronaSpin:true};
   function surfaceAt(key,n,phase,time,cap=fx.cap,latitude=0){
@@ -478,24 +486,26 @@
   }
   function drawMoons(ctx,key,x,y,r,sunAngle,timeSeconds,options){
     const body=config[key],list=options.moonList||body?.moons;
-    if(!list?.length||!(r>3.5))return;
-    const tilt=body.moonTilt??-.2,open=body.moonOpen??.4;
+    if(!list?.length)return;
+    if(!(r>3.5)&&!options.forceMoons)return;
+    const tilt=body.moonTilt??-.2,open=options.moonOpen??body.moonOpen??.4;
     const ct=Math.cos(tilt),st=Math.sin(tilt);
     const showOrbits=options.orbits??(r>120);
     const showLabels=options.labels??(r>130);
     const moonScale=options.moonScale??1;
+    const orbitR=options.orbitScale??r;
     ctx.save();
     if(showOrbits){
       ctx.strokeStyle='rgba(170,202,212,.13)';ctx.lineWidth=Math.max(.35,r*.004);
       ctx.save();ctx.translate(x,y);ctx.rotate(tilt);
-      for(const moon of list){const orbit=r*moon.orbit;ctx.beginPath();ctx.ellipse(0,0,orbit,orbit*open,0,0,tau);ctx.stroke();}
+      for(const moon of list){const orbit=orbitR*moon.orbit;ctx.beginPath();ctx.ellipse(0,0,orbit,orbit*open,0,0,tau);ctx.stroke();}
       ctx.restore();
     }
     for(const moon of list){
       const phase=(moon.phase||0)+(timeSeconds||0)/Math.max(4,moon.period||30)*tau;
-      const ox=Math.cos(phase)*r*moon.orbit,oy=Math.sin(phase)*r*moon.orbit*open;
+      const ox=Math.cos(phase)*orbitR*moon.orbit,oy=Math.sin(phase)*orbitR*moon.orbit*open;
       const mx=x+ox*ct-oy*st,my=y+ox*st+oy*ct;
-      const mr=Math.max(.55*moonScale,r*moon.size*moonScale);
+      const mr=Math.max(1.8*moonScale,r*moon.size*moonScale);
       if(moon.key&&Object.hasOwn(config,moon.key)){
         draw(ctx,moon.key,mx,my,mr,sunAngle,timeSeconds,{moons:false,hd:options.hd});
       }else{
@@ -523,7 +533,7 @@
     ctx.save();ctx.translate(x,y);
     const anim=fx.on&&t>0;
     const orient=Number.isFinite(options.rotation)||Number.isFinite(options.latitude);
-    const phase=(options.rotation||0)+(anim?t*fx.speed*(spin[key]||0):0),clock=anim?t*fx.speed:0;
+    const phase=(options.rotation||0)+(anim?spinPhase(key,t):0),clock=anim?t*fx.speed:0;
     if(key==='sun'){
       ctx.save();ctx.globalAlpha*=.965+.035*Math.sin(t*.48);
       if(anim&&fx.coronaSpin){
@@ -551,6 +561,10 @@
     }
     if(options.moons!==false)drawMoons(ctx,key,0,0,r,angle,clock,options);
     ctx.restore();
+    if(options.features===true){
+      const marks=drawFeatures(ctx,key,x,y,r,t,options);
+      if(marks.length)options.onFeature?.(marks);
+    }
   }
   function drawCorona(ctx,x,y,r,t){
     ctx.save();ctx.globalAlpha*=.965+.035*Math.sin(t*.48);
@@ -559,7 +573,62 @@
   const names={太阳:'sun',水星:'mercury',金星:'venus',地球:'earth',月球:'moon',火星:'mars',木星:'jupiter',土星:'saturn',天王星:'uranus',海王星:'neptune',冥王星:'pluto'};
   const physical={moon:[1737.4,384400],phobos:[11.1,9376],deimos:[6.2,23463],io:[1821.6,421700],europa:[1560.8,671100],ganymede:[2634.1,1070400],callisto:[2410.3,1882700],enceladus:[252.1,237948],rhea:[763.8,527108],titan:[2574.7,1221870],iapetus:[734.5,3560820],miranda:[235.8,129900],ariel:[578.9,190900],umbriel:[584.7,266000],titania:[788.9,436300],oberon:[761.4,583500],triton:[1353.4,354759],proteus:[210,117647],nereid:[170,5513400],charon:[606,19596]};
   config.earth.moons=[{name:'月球',key:'moon',orbit:2.4,size:1737.4/6371,period:60,phase:1.1}];
+  const parentRadius={mercury:2440,venus:6052,earth:6371,mars:3390,jupiter:69911,saturn:58232,uranus:25362,neptune:24622,pluto:1188};
+  function system(key){
+    const list=config[key]?.moons||[];
+    return list.map(m=>{
+      const p=physical[m.key], orbit=p?p[1]/parentRadius[key]:m.orbit;
+      return {...m,orbit,distanceKm:p?p[1]:null,radiusKm:p?p[0]:null,far:orbit>65};
+    });
+  }
+  const features={
+    earth:[{name:'珠穆朗玛峰',lon:86.9,lat:28,note:'8,849 m'},{name:'大堡礁',lon:147.7,lat:-18.3,note:'南北约 2,300 km'}],
+    moon:[{name:'静海',lon:31.4,lat:8.5,note:'阿波罗 11 号着陆区'},{name:'第谷坑',lon:-11.4,lat:-43.3,note:'直径约 85 km'}],
+    mars:[{name:'奥林匹斯山',lon:226.2,lat:18.7,note:'高约 21.9 km'},{name:'水手谷',lon:301,lat:-14,note:'长约 4,000 km'}],
+    jupiter:[{name:'大红斑',u:.37,v:.622,note:'约 16,000 km 宽'}],
+    saturn:[{name:'北极六边形',lon:0,lat:78,note:'边长约 14,500 km'}],
+    pluto:[{name:'斯普特尼克平原',lon:180,lat:20,note:'氮冰平原'}]
+  };
+  function featureUV(f){
+    if(Number.isFinite(f.u)&&Number.isFinite(f.v))return [f.u,f.v];
+    return [((f.lon+180)/360+1)%1,(90-f.lat)/180];
+  }
+  function drawFeatures(ctx,key,x,y,r,t,options){
+    const list=features[key];
+    if(!list?.length||r<32||options.features===false)return [];
+    const body=config[key],phase=(options.rotation||0)+spinPhase(key,t),latitude=options.latitude||0;
+    const latT=(body.lat||0)+latitude,cn=Math.cos(latT),sn=Math.sin(latT);
+    const ct=Math.cos(body.tilt||0),st=Math.sin(body.tilt||0);
+    const out=[];
+    for(let i=0;i<list.length;i++){
+      const f=list[i],[u,v]=featureUV(f);
+      const L=(u-.5)*tau-(body.lon||0)-phase,B=(.5-v)*Math.PI;
+      const sinB=Math.sin(B),cosB=Math.cos(B);
+      const q=cosB*Math.cos(L),east=cosB*Math.sin(L);
+      const nz=q*cn+sinB*sn;
+      if(nz<=.08)continue;
+      const north=sinB*cn-q*sn,nx=east*ct+north*st,ny=east*st-north*ct;
+      const mx=x+nx*r,my=y-ny*r;
+      const size=Math.max(3,r*.028);
+      ctx.save();ctx.lineWidth=Math.max(2.2,r*.012);ctx.strokeStyle='rgba(4,10,18,.82)';
+      ctx.beginPath();ctx.arc(mx,my,size,0,tau);ctx.stroke();
+      ctx.lineWidth=Math.max(1,r*.006);ctx.strokeStyle='rgba(255,211,155,.98)';
+      ctx.beginPath();ctx.arc(mx,my,size,0,tau);ctx.stroke();
+      ctx.fillStyle='rgba(255,211,155,.96)';ctx.beginPath();ctx.arc(mx,my,Math.max(1,size*.28),0,tau);ctx.fill();
+      ctx.font='600 '+Math.max(9,Math.min(12,r*.042))+'px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';
+      ctx.lineWidth=3;ctx.strokeStyle='rgba(4,10,18,.82)';ctx.strokeText(String(i+1),mx+size+3,my);
+      ctx.fillStyle='#ffe0b8';ctx.fillText(String(i+1),mx+size+3,my);ctx.restore();
+      out.push({key,index:i,name:f.name,note:f.note,x:mx,y:my,r:size+2});
+    }
+    return out;
+  }
+  function featureCenter(key,index,t){
+    const f=features[key]?.[index],body=config[key];
+    if(!f||!body)return null;
+    const [u,v]=featureUV(f);
+    return {rotation:(u-.5)*tau-(body.lon||0)-spinPhase(key,t),latitude:(.5-v)*Math.PI-(body.lat||0),name:f.name,note:f.note};
+  }
   function keyFor(name){return names[name];}
-  function children(key){return (config[key]?.moons||[]).map(m=>({name:m.name,kind:'moon',solarKey:m.key,radiusKm:physical[m.key]?.[0]||null,orbitKm:physical[m.key]?.[1]||null,fact:`${m.name}是行星的天然卫星；平均轨道半径约 ${physical[m.key]?.[1]?.toLocaleString('zh-CN')||'未知'} km。轨道与动画速度在画面中压缩。`,sources:[{label:'NASA 太阳系观测资料',url:'https://science.nasa.gov/solar-system/'}]}));}
-  window.SolarBodies={draw,drawCorona,fx,config,keyFor,children,mapInfo};
+  function children(key){return (config[key]?.moons||[]).map(m=>({name:m.name,kind:'moon',solarKey:m.key,radiusKm:physical[m.key]?.[0]||null,orbitKm:physical[m.key]?.[1]||null,fact:`${m.name}是行星的天然卫星；平均轨道半径约 ${physical[m.key]?.[1]?.toLocaleString('zh-CN')||'未知'} km。轨道按真实距离，动画速度在画面中压缩。`,sources:[{label:'NASA 太阳系观测资料',url:'https://science.nasa.gov/solar-system/'}]}));}
+  window.SolarBodies={draw,drawCorona,fx,config,keyFor,children,mapInfo,system,features,featureCenter,spinPhase,period:key=>spinPeriod[key]};
 })();

@@ -13,9 +13,27 @@
   const cosTilt = Math.cos(tilt), sinTilt = Math.sin(tilt);
   const radiusKm = p => Math.hypot(p.x, p.y, p.z);
   const hash = text => [...String(text)].reduce((h, ch) => (h * 31 + ch.codePointAt(0)) | 0, 7);
+  // Focus lenses: the selected band is linear, everything closer or farther is
+  // compressed. 'full' keeps the continuous logarithmic chart.
+  const LENSES = {
+    full:    {label:'全航程'},
+    planets: {label:'内太阳系', lo:0, hi:5 * (orbit().AU || 149597870.7)},
+    outer:   {label:'外行星', lo:2 * (orbit().AU || 149597870.7), hi:40 * (orbit().AU || 149597870.7)},
+    near:    {label:'邻星', lo:.2 * (orbit().LY || 9460730472580.8), hi:2000 * (orbit().LY || 9460730472580.8)},
+    galaxy:  {label:'银河系', lo:2000 * (orbit().LY || 9460730472580.8), hi:40000 * (orbit().LY || 9460730472580.8)},
+    group:   {label:'本星系群', lo:40000 * (orbit().LY || 9460730472580.8), hi:5e6 * (orbit().LY || 9460730472580.8)},
+    web:     {label:'宇宙网', lo:5e6 * (orbit().LY || 9460730472580.8), hi:1.4e10 * (orbit().LY || 9460730472580.8)}
+  };
+  function lensLabel(km) {
+    const AU = orbit().AU || 149597870.7, LY = orbit().LY || 9460730472580.8;
+    if (km < .001 * LY) return (km / AU).toLocaleString('en-US', {maximumFractionDigits: km / AU < 10 ? 2 : 0}) + ' AU';
+    const ly = km / LY;
+    if (ly < 1e4) return ly.toLocaleString('en-US', {maximumFractionDigits: ly < 100 ? 2 : 0}) + ' 光年';
+    if (ly < 1e8) return (ly / 1e4).toLocaleString('en-US', {maximumFractionDigits: 1}) + ' 万光年';
+    return (ly / 1e8).toLocaleString('en-US', {maximumFractionDigits: 1}) + ' 亿光年';
+  }
 
   const BODY_KEYS = {'太阳':'sun','水星':'mercury','金星':'venus','地球':'earth','月球':'moon','火星':'mars','木星':'jupiter','土星':'saturn','天王星':'uranus','海王星':'neptune','冥王星':'pluto'};
-  const EARTH_MOONS = [{name:'月球', key:'moon', orbit:2.4, size:1737.4/6371, color:'#c9c3b5', period:60, phase:1.1}];
   function solarIds() {
     const end = orbit().solarTourEnd ?? -1, ids = [];
     for (let i = 0; i <= end; i++) ids.push(i);
@@ -26,17 +44,25 @@
     if (name === '地球') return true;
     return !!(key && window.SolarBodies?.config?.[key]?.moons?.length);
   }
-  function fit(l, ids, w, h, extra = 1) {
+  function projectPoint(pos, m) {
+    const yaw = m?.camYaw || 0, pitch = m?.camPitch || 0;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const x1 = pos.x * cy - pos.y * sy;
+    const y1 = pos.x * sy + pos.y * cy;
+    const z1 = pos.z || 0;
+    return {x:x1, y:y1 * cp - z1 * sp, depth:y1 * sp + z1 * cp};
+  }
+  function fit(l, ids, w, h, extra = 1, m) {
     ids = ids.filter(i => l.base[i]);
     if (!ids.length) return {zoom:1, ax:l.cx, ay:l.cy};
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const i of ids) {
-      const p = l.base[i];
-      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-      minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+      const p = l.base[i], q = projectPoint(p.pos || {x:p.x-l.cx, y:p.y-l.cy, z:0}, m);
+      minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x);
+      minY = Math.min(minY, q.y); maxY = Math.max(maxY, q.y);
     }
     const spanX = Math.max(12, maxX - minX), spanY = Math.max(12, maxY - minY);
-    return {zoom:clamp(Math.min(w * .68 / spanX, h * .60 / spanY) * extra, .7, 70), ax:(minX + maxX) / 2, ay:(minY + maxY) / 2};
+    return {zoom:clamp(Math.min(w * .68 / spanX, h * .60 / spanY) * extra, .7, 70), ax:l.cx + (minX + maxX) / 2, ay:l.cy + (minY + maxY) / 2};
   }
   function nearest(m, x, y, solarOnly) {
     const l = m.layout, end = solarOnly ? (orbit().solarTourEnd ?? -1) : l.base.length - 1;
@@ -52,9 +78,9 @@
     return body != null && bodyDistance <= distance + 120 ? body : best;
   }
   function create() {
-    return {zoom:1, panX:0, panY:0, goal:null, stage:'expedition', subject:null, stageZoom:1, owner:null, layout:null, points:[], labels:[], fleet:[]};
+    return {zoom:1, panX:0, panY:0, goal:null, stage:'expedition', subject:null, stageZoom:1, owner:null, layout:null, points:[], labels:[], fleet:[], lens:'full', bodyYaw:0, bodyPitch:0, lastBodyYaw:0, lastBodyPitch:0, feature:null, featureMarks:[], planetFocus:null, camYaw:0, camPitch:0};
   }
-  function layoutOf(w,h) {
+  function layoutOf(w,h,m) {
     const short = h < 540;
     const top = short ? 84 : Math.min(112, h * .16);
     const bottom = h - (short ? 116 : Math.min(142, h * .19));
@@ -69,61 +95,117 @@
     const dMax = Math.max(solarEdge * 10, ...wp.map(radiusKm)) * 1.05;
     const R0 = maxR * .02, Rs = maxR * .33, R1 = maxR * .972;
     const kSolar = Math.log10(solarEdge / dMin) || 1, kDeep = Math.log10(dMax / solarEdge) || 1;
-    const at = km => km <= solarEdge
-      ? R0 + (Rs - R0) * clamp(Math.log10(Math.max(km, dMin) / dMin) / kSolar, 0, 1)
-      : Rs + (R1 - Rs) * clamp(Math.log10(km / solarEdge) / kDeep, 0, 1);
+    const lens = m?.lens && m.lens !== 'full' ? LENSES[m.lens] : null;
+    let at;
+    if (!lens) {
+      at = km => km <= solarEdge
+        ? R0 + (Rs - R0) * clamp(Math.log10(Math.max(km, dMin) / dMin) / kSolar, 0, 1)
+        : Rs + (R1 - Rs) * clamp(Math.log10(km / solarEdge) / kDeep, 0, 1);
+    } else {
+      const F0 = maxR * .16, F1 = maxR * .74, lo = lens.lo, hi = lens.hi;
+      at = km => {
+        if (km <= lo) {
+          if (lo <= 0) return 0;
+          return R0 + (F0 - R0) * clamp(Math.log10(Math.max(km, dMin) / dMin) / Math.log10(lo / dMin), 0, 1);
+        }
+        if (km <= hi) return (lo <= 0 ? 0 : F0) + ((F1 - (lo <= 0 ? 0 : F0)) * (km - lo) / (hi - lo));
+        return F1 + (R1 - F1) * clamp(Math.log10(km / hi) / Math.log10(dMax / hi), 0, 1);
+      };
+    }
     const rings = [];
-    for (const [km, label] of [[.01 * AU, '0.01 AU'], [.1 * AU, '0.1 AU'], [AU, '1 AU'], [10 * AU, '10 AU'], [100 * AU, '100 AU'], [1000 * AU, '1000 AU'],
-      [LY, '1 光年'], [10 * LY, '10 光年'], [100 * LY, '100 光年'], [1e3 * LY, '1 千光年'], [1e4 * LY, '1 万光年'], [1e5 * LY, '10 万光年'],
-      [1e6 * LY, '100 万光年'], [1e7 * LY, '1 千万光年'], [1e8 * LY, '1 亿光年'], [1e9 * LY, '10 亿光年'], [1e10 * LY, '100 亿光年']]) {
-      if (km > dMin && km < dMax) rings.push({km, label, r:at(km)});
+    if (!lens) {
+      for (const [km, label] of [[.01 * AU, '0.01 AU'], [.1 * AU, '0.1 AU'], [AU, '1 AU'], [10 * AU, '10 AU'], [100 * AU, '100 AU'], [1000 * AU, '1000 AU'],
+        [LY, '1 光年'], [10 * LY, '10 光年'], [100 * LY, '100 光年'], [1e3 * LY, '1 千光年'], [1e4 * LY, '1 万光年'], [1e5 * LY, '10 万光年'],
+        [1e6 * LY, '100 万光年'], [1e7 * LY, '1 千万光年'], [1e8 * LY, '1 亿光年'], [1e9 * LY, '10 亿光年'], [1e10 * LY, '100 亿光年']]) {
+        if (km > dMin && km < dMax) rings.push({km, label, r:at(km)});
+      }
+    } else {
+      const list = [[lens.hi, lensLabel(lens.hi)]];
+      if (lens.lo > 0) list.push([lens.lo, lensLabel(lens.lo)]);
+      for (let q = 1; q < 4; q++) {
+        const km = lens.lo + (lens.hi - lens.lo) * q / 4;
+        list.push([km, lensLabel(km)]);
+      }
+      for (const [km, label] of [[1e4 * LY, '1 万光年'], [1e6 * LY, '100 万光年'], [1e8 * LY, '1 亿光年'], [1e10 * LY, '100 亿光年']]) {
+        if (km > lens.hi && km < dMax) list.push([km, label]);
+      }
+      for (const [km, label] of list) if (km > dMin && km < dMax) rings.push({km, label, r:at(km)});
     }
     rings.sort((a, b) => a.r - b.r);
     const base = wp.map((p, i) => {
       const km = Math.max(radiusKm(p), 1);
-      const ux = p.x / km, uy = (p.y * cosTilt + p.z * sinTilt) / km;
-      const len = Math.hypot(ux, uy) || 1;
+      const ex = p.x / km, ey = (p.y * cosTilt + p.z * sinTilt) / km, ez = (-p.y * sinTilt + p.z * cosTilt) / km;
+      const len = Math.hypot(ex, ey, ez) || 1;
       // A few real objects share almost the same sky direction. A tiny angular
       // offset separates their icons before the spacing relaxation runs.
       // A stable name hash keeps the separation jitter tied to the object, not
       // to its slot in the catalog, so reordering the tour never moves the chart.
       const jitter = i > solarEnd ? ((((hash(p.name) % 13) + 13) % 13) - 6) / 6 * .045 : 0;
-      const ang = Math.atan2(uy / len, ux / len) + jitter;
+      const ca = Math.cos(jitter), sa = Math.sin(jitter);
+      const ux0 = ex / len, uy0 = ey / len, uz0 = ez / len;
+      const ux = ux0 * ca - uy0 * sa, uy = ux0 * sa + uy0 * ca, uz = uz0;
       const rad = i === 0 ? 0 : at(km);
-      return {i, x:cx + Math.cos(ang) * rad, y:cy + Math.sin(ang) * rad, ang, r:rad, km, kind:rt[i]?.kind, display:rt[i]?.display || 6};
+      const pos = {x:ux * rad, y:uy * rad, z:uz * rad};
+      return {i, x:cx + pos.x, y:cy + pos.y, z:pos.z, pos, ang:Math.atan2(uy, ux), r:rad, km, kind:rt[i]?.kind, display:rt[i]?.display || 6};
     });
-    // Keep a minimum readable gap between icons without changing the overall
-    // distance order: nudge only the pairs that would overlap.
-    const minSep = maxR * .18;
-    for (let pass = 0; pass < 100; pass++) {
-      for (let a = 1; a < base.length; a++) {
-        for (let b = a + 1; b < base.length; b++) {
-          const dx = base[b].x - base[a].x, dy = base[b].y - base[a].y, d = Math.hypot(dx, dy);
-          if (d >= minSep) continue;
-          const push = (minSep - d) / 2, ux = d ? dx / d : 1, uy = d ? dy / d : 0;
-          if (a > 0) {base[a].x -= ux * push; base[a].y -= uy * push;}
-          base[b].x += ux * push; base[b].y += uy * push;
+    // Keep a minimum readable gap in the ecliptic plane; the real height (z)
+    // is untouched. Lenses skip this so their band stays 1:1.
+    if (!lens) {
+      const minSep = maxR * .18;
+      for (let pass = 0; pass < 100; pass++) {
+        for (let a = 1; a < base.length; a++) {
+          for (let b = a + 1; b < base.length; b++) {
+            const dx = base[b].pos.x - base[a].pos.x, dy = base[b].pos.y - base[a].pos.y, d = Math.hypot(dx, dy);
+            if (d >= minSep) continue;
+            const push = (minSep - d) / 2, ux = d ? dx / d : 1, uy = d ? dy / d : 0;
+            if (a > 0) {base[a].pos.x -= ux * push; base[a].pos.y -= uy * push;}
+            base[b].pos.x += ux * push; base[b].pos.y += uy * push;
+          }
         }
       }
     }
     for (const p of base) {
-      p.r = Math.hypot(p.x - cx, p.y - cy);
-      p.ang = Math.atan2(p.y - cy, p.x - cx);
+      p.x = cx + p.pos.x; p.y = cy + p.pos.y;
+      p.r = Math.hypot(p.pos.x, p.pos.y, p.pos.z);
+      p.ang = Math.atan2(p.pos.y, p.pos.x);
     }
     return {w, h, cx, cy, top, bottom, maxR, base, rings, solarEnd};
   }
   function setup(m, w, h) {
-    if (!m.layout || m.layout.w !== w || m.layout.h !== h) m.layout = layoutOf(w, h);
+    if (!m.layout || m.layout.w !== w || m.layout.h !== h) m.layout = layoutOf(w, h, m);
+  }
+  function screenPos(m, pos) {
+    const l = m.layout, q = projectPoint(pos, m);
+    return {x:l.cx + q.x * m.zoom + m.panX, y:l.cy + q.y * m.zoom + m.panY, depth:q.depth};
   }
   function screen(m, p) {
     const l = m.layout;
-    return {x:l.cx + (p.x - l.cx) * m.zoom + m.panX, y:l.cy + (p.y - l.cy) * m.zoom + m.panY};
+    if (p.pos) return screenPos(m, p.pos);
+    return {x:l.cx + (p.x - l.cx) * m.zoom + m.panX, y:l.cy + (p.y - l.cy) * m.zoom + m.panY, depth:p.depth || 0};
   }
   function screenAt(m, p, zoom, panX, panY) {
     const l = m.layout;
-    return {x:l.cx + (p.x - l.cx) * zoom + panX, y:l.cy + (p.y - l.cy) * zoom + panY};
+    const q = p.pos ? projectPoint(p.pos, m) : {x:p.x - l.cx, y:p.y - l.cy};
+    return {x:l.cx + q.x * zoom + panX, y:l.cy + q.y * zoom + panY, depth:q.depth || 0};
   }
-  function reset(m) {m.zoom = 1; m.panX = m.panY = 0; m.goal = null; m.stage = 'expedition'; m.subject = null; m.stageZoom = 1;}
+  function reset(m) {m.zoom = 1; m.panX = m.panY = 0; m.goal = null; m.stage = 'expedition'; m.subject = null; m.stageZoom = 1; m.camYaw = 0; m.camPitch = 0;}
+  function setLens(m, key) {
+    if (!m || !LENSES[key] || m.lens === key) return false;
+    m.lens = key; m.layout = null; m.zoom = 1; m.panX = m.panY = 0; m.goal = null;
+    if (m.owner && window.Cosmos?.beginFade) window.Cosmos.beginFade(m.owner);
+    return true;
+  }
+  function selectFeature(m, key, index) {
+    if (!m || !window.SolarBodies?.featureCenter?.(key, index, 0)) return false;
+    m.feature = {key, index}; m.featureMarks = [];
+    return true;
+  }
+  function clearFeature(m) {
+    if (!m) return false;
+    if (m.feature) {m.bodyYaw = m.lastBodyYaw || 0; m.bodyPitch = m.lastBodyPitch || 0;}
+    m.feature = null; m.featureMarks = [];
+    return true;
+  }
   function step(m) {
     if (!m.goal) return;
     const k = clamp((Date.now() - m.goal.start) / 420, 0, 1), e = k * k * (3 - 2 * k);
@@ -142,39 +224,60 @@
       }
     }
     const solarKey=Number.isInteger(target?.body)?window.SolarBodies?.keyFor?.(route()[target.body]?.name):null;
-    if(solarKey&&m.owner?.canvas){window.Cosmos.cameraCommand(m.owner.canvas,'member',{...route()[target.body],solarKey});return;}
+    // Planets keep the in-chart globe (rotation presets and surface features);
+    // moons still open their dedicated member sphere.
+    const planetBody=Number.isInteger(target?.body)&&['太阳','水星','金星','地球','火星','木星','土星','天王星','海王星','冥王星'].includes(route()[target.body]?.name);
+    if(solarKey&&!planetBody&&m.owner?.canvas){window.Cosmos.cameraCommand(m.owner.canvas,'member',{...route()[target.body],solarKey});return;}
     setup(m, w, h);
     const l = m.layout; if (!l) return;
-    const solar = fit(l, solarIds(), w, h, 1.12);
+    const solar = fit(l, solarIds(), w, h, 1.12, m);
     let stage = 'expedition', subject = null, framing = {zoom:1, ax:l.cx, ay:l.cy};
     if (target === 'solar') {stage = 'solar'; framing = solar;}
     else if (target && Number.isInteger(target.system)) {
       subject = target.system; stage = hasMoons(subject) ? 'planet' : 'body';
       const p = l.base[subject];
-      if (p) framing = {zoom:stage === 'planet' ? Math.min(44, Math.max(20, solar.zoom * 6.5)) : clamp(solar.zoom * 3, 26, 70), ax:p.x, ay:p.y};
+      if (p) {const q = projectPoint(p.pos, m); framing = {zoom:stage === 'planet' ? Math.min(44, Math.max(20, solar.zoom * 6.5)) : clamp(solar.zoom * 3, 26, 70), ax:l.cx + q.x, ay:l.cy + q.y};}
       else {stage = 'solar'; subject = null; framing = solar;}
     } else if (target && Number.isInteger(target.body)) {
       subject = target.body; stage = 'body';
       const p = l.base[subject];
-      if (p) framing = {zoom:Math.min(70, Math.max(26, solar.zoom * 6.2)), ax:p.x, ay:p.y};
+      if (p) {const q = projectPoint(p.pos, m); framing = {zoom:Math.min(70, Math.max(26, solar.zoom * 6.2)), ax:l.cx + q.x, ay:l.cy + q.y};}
       else {stage = 'solar'; subject = null; framing = solar;}
     } else if (target && Number.isInteger(target.from) && Number.isInteger(target.to)) {
-      stage = 'leg'; framing = fit(l, [target.from, target.to], w, h, extra);
+      stage = 'leg'; framing = fit(l, [target.from, target.to], w, h, extra, m);
     } else if (target && Number.isInteger(target.index)) {
-      stage = 'leg'; framing = fit(l, [target.index], w, h, extra);
+      stage = 'leg'; framing = fit(l, [target.index], w, h, extra, m);
     }
     // A stage change swaps what is drawn (other bodies hide, the subject grows),
     // so cross-fade from the last frame instead of popping.
     if ((m.stage !== stage || m.subject !== subject) && m.owner && window.Cosmos?.beginFade) window.Cosmos.beginFade(m.owner);
+    if (m.stage !== stage || m.subject !== subject) {
+      m.bodyYaw = 0; m.bodyPitch = 0; m.feature = null; m.featureMarks = []; m.planetFocus = null;
+    }
     m.stage = stage; m.subject = subject; m.stageZoom = framing.zoom;
     m.goal = {from:{zoom:m.zoom, panX:m.panX, panY:m.panY}, to:{zoom:framing.zoom, panX:-(framing.ax - l.cx) * framing.zoom, panY:-(framing.ay - l.cy) * framing.zoom}, start:Date.now()};
   }
   function isSolar(i) {return i != null && i <= (orbit().solarTourEnd ?? -1);}
+  function pointerTarget(m, x, y) {
+    const l = m.layout;
+    const label = (m.labels || []).find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    if (label && /^\d+$/.test(label.id) && l.base[Number(label.id)]) return Number(label.id);
+    const i = nearest(m, x, y, false);
+    if (i == null) return null;
+    const p = (m.points || []).find(point => point.index === i);
+    const body = route()[i];
+    const reach = Math.max(16, (p?.r || bodyRadius(body, m)) * 1.8 + 8);
+    const q = screen(m, l.base[i]);
+    return Math.hypot(q.x - x, q.y - y) <= reach ? i : null;
+  }
   function advance(m, zoom, x, y) {
     const l = m.layout;
     if (m.stage === 'expedition' && zoom > 2.4) {
-      const i = nearest(m, x, y, false);
-      focus(m, i == null ? 'solar' : isSolar(i) ? 'solar' : {body:i}, l.w, l.h); return true;
+      const i = pointerTarget(m, x, y);
+      if (i == null) return false;
+      const name = route()[i]?.name;
+      const target = name === '太阳' ? 'solar' : isSolar(i) ? (hasMoons(i) ? {system:i} : {body:i}) : {body:i};
+      focus(m, target, l.w, l.h); return true;
     }
     if (m.stage === 'solar' && zoom > m.stageZoom * 5.2) {
       const i = nearest(m, x, y, true) ?? nearest(m, l.cx, l.cy, true);
@@ -309,6 +412,8 @@
     setup(m, s.w, s.h);
     step(m);
     const l = m.layout;
+    const lens = m.lens && m.lens !== 'full' ? LENSES[m.lens] : null;
+    const lensDim = p => lens && (p.km < lens.lo || p.km > lens.hi);
     const pilot = s.target?.pilot;
     if (updateDrift) {
       let dx = 1, dy = 0;
@@ -336,30 +441,35 @@
     // spiral reading without a wall of solid lines. Rings closer than 11px on
     // screen are skipped, and only the current leg stays solid.
     const ringBoxes = [];
+    const planePoint = (r, a) => ({x:Math.cos(a) * r, y:Math.sin(a) * r, z:0});
     if (!focused) {
       c.save(); c.lineCap = 'round';
       let lastDrawn = 0;
       for (const ring of l.rings) {
-        const r = ring.r * m.zoom;
-        if (r < 4 || r - lastDrawn < 11) continue;
+        const rr = ring.r * m.zoom;
+        if (rr < 4 || rr - lastDrawn < 11) continue;
         c.setLineDash([3, 6]); c.lineWidth = .8; c.strokeStyle = 'rgba(164,214,214,.26)';
-        c.beginPath(); c.arc(center.x, center.y, r, 0, tau); c.stroke();
-        if (m.zoom >= 2.2 || r > 90) {
+        c.beginPath();
+        for (let k = 0; k <= 96; k++) {
+          const q = screenPos(m, planePoint(ring.r, k / 96 * tau));
+          if (k === 0) c.moveTo(q.x, q.y); else c.lineTo(q.x, q.y);
+        }
+        c.stroke();
+        if (m.zoom >= 2.2 || rr > 90) {
           c.font = (s.w < 520 ? '8px ' : '9px ') + 'ui-monospace,monospace';
           const size = c.measureText(ring.label).width;
-          const ax = center.x + r * Math.cos(-1.02), ay = center.y + r * Math.sin(-1.02);
-          const box = {x:ax + 4, y:ay - 7, w:size + 4, h:14};
+          const q = screenPos(m, planePoint(ring.r, -1.02));
+          const box = {x:q.x + 4, y:q.y - 7, w:size + 4, h:14};
           if (!ringBoxes.some(old => intersects(old, box))) {
-            labelText(c, ring.label, ax + 5, ay, c.font, 'rgba(174,198,210,.58)');
+            labelText(c, ring.label, q.x + 5, q.y, c.font, 'rgba(174,198,210,.58)');
             ringBoxes.push(box);
           }
         }
-        lastDrawn = r;
+        lastDrawn = rr;
       }
       c.setLineDash([2, 7]); c.lineWidth = .8; c.strokeStyle = 'rgba(164,214,214,.26)';
-      c.beginPath(); c.moveTo(center.x, center.y);
-      c.lineTo(center.x + Math.cos(seam) * l.maxR * m.zoom, center.y + Math.sin(seam) * l.maxR * m.zoom);
-      c.stroke();
+      const seamEnd = screenPos(m, planePoint(l.maxR, seam));
+      c.beginPath(); c.moveTo(center.x, center.y); c.lineTo(seamEnd.x, seamEnd.y); c.stroke();
       c.setLineDash([]);
       c.restore();
     }
@@ -371,25 +481,26 @@
     const deep = tour.filter(i => i > (l.solarEnd ?? -1));
     if (deep.length && !focused) {
       c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
-      // Spiral track through the deep-sky stops: each hop runs along an arc at
-      // the mean radius and then steps radially, so the path winds outward
-      // instead of cutting chords across the chart.
+      if (lens) c.globalAlpha = .30;
+      // Spherical track through the deep-sky stops: interpolate the real sky
+      // direction and the compressed radius, then project through the camera.
+      // This follows the compressed sphere instead of cutting chords.
       c.setLineDash([2, 5]); c.strokeStyle = 'rgba(164,214,214,.20)'; c.lineWidth = .8;
       c.beginPath();
       let started = false;
       for (let k = 0; k < deep.length - 1; k++) {
         const a = l.base[deep[k]], b = l.base[deep[k + 1]];
-        if (!a || !b) continue;
-        const rMean = (a.r + b.r) / 2;
-        let delta = b.ang - a.ang;
-        while (delta > Math.PI) delta -= tau;
-        while (delta < -Math.PI) delta += tau;
-        const from = screen(m, a), arcStart = screen(m, {x:l.cx + Math.cos(a.ang) * rMean, y:l.cy + Math.sin(a.ang) * rMean});
-        const to = screen(m, b);
-        if (!started) {c.moveTo(from.x, from.y); started = true;}
-        c.lineTo(arcStart.x, arcStart.y);
-        c.arc(center.x, center.y, rMean * m.zoom, a.ang, a.ang + delta, delta < 0);
-        c.lineTo(to.x, to.y);
+        if (!a?.pos || !b?.pos) continue;
+        const ra = Math.hypot(a.pos.x, a.pos.y, a.pos.z) || 1, rb = Math.hypot(b.pos.x, b.pos.y, b.pos.z) || 1;
+        const ua = {x:a.pos.x / ra, y:a.pos.y / ra, z:a.pos.z / ra};
+        const ub = {x:b.pos.x / rb, y:b.pos.y / rb, z:b.pos.z / rb};
+        for (let s = 0; s <= 6; s++) {
+          const t = s / 6;
+          let ux = ua.x * (1 - t) + ub.x * t, uy = ua.y * (1 - t) + ub.y * t, uz = ua.z * (1 - t) + ub.z * t;
+          const ul = Math.hypot(ux, uy, uz) || 1, rad = ra * (1 - t) + rb * t;
+          const q = screenPos(m, {x:ux / ul * rad, y:uy / ul * rad, z:uz / ul * rad});
+          if (!started) {c.moveTo(q.x, q.y); started = true;} else c.lineTo(q.x, q.y);
+        }
       }
       c.stroke();
       c.setLineDash([]);
@@ -408,7 +519,10 @@
     // Waypoints.
     const occupied = ringBoxes.slice(), points = [];
     m.points = points; m.labels = [];
-    for (const p of l.base) {
+    const drawOrder = focused
+      ? l.base.filter(p => p.i === subject)
+      : l.base.slice().sort((a, b) => projectPoint(b.pos, m).depth - projectPoint(a.pos, m).depth);
+    for (const p of drawOrder) {
       if (focused && p.i !== subject) continue;
       const q = screen(m, p);
       const isSubject = focusPoint && p.i === subject;
@@ -423,29 +537,108 @@
         q.x=area.x+area.w/2;q.y=area.y+area.h/2;
         const bigR = stage === 'planet' ? clamp(Math.min(area.w,area.h) * .14, 28, 130) : clamp(Math.min(area.w,area.h) * .3, 40, 280);
         const key = BODY_KEYS[b?.name];
+        let radius = bigR;
+        m.featureMarks = [];
         if (key && window.SolarBodies) {
-          // Static high-resolution plate: the tier follows the on-screen size.
-          window.SolarBodies.draw(c, key, q.x, q.y, bigR, 0, 0, {moons:true, orbits:true, labels:true, hd:true, moonList:b?.name === '地球' ? EARTH_MOONS : undefined,onMoon:moon=>{
-            const member=window.SolarBodies.children(key).find(m=>m.solarKey===moon.key);
-            const x=q.x+moon.x,y=q.y+moon.y,r=Math.max(16,moon.r);
-            if(member)hit(s,x-r,y-r,r*2,r*2,{solarMember:member});
-          }});
-        } else if (draw) draw(c, b.artId, q.x, q.y, bigR, t, true);
-        if(b?.name==='地球'&&stage==='planet'){
-          const length=Math.min(area.w*.72,700),sx=area.x+(area.w-length)/2,yy=area.y+area.h-24,er=length*6371/384400;
-          c.save();c.strokeStyle='#94bace88';c.setLineDash([3,5]);c.beginPath();c.moveTo(sx,yy);c.lineTo(sx+length,yy);c.stroke();c.restore();
-          window.SolarBodies.draw(c,'earth',sx,yy,er,0,0,{moons:false});
-          window.SolarBodies.draw(c,'moon',sx+length,yy,er*1737.4/6371,0,0,{moons:false});
-          labelText(c,area.w<560?'地月平均 384,400 km · 真实距离对比':'真实距离对比 · 地月平均 384,400 km · 30.1 个地球直径',sx,yy-22,'12px system-ui','#adc8d7');
-          if(area.w<560)labelText(c,'约 30.1 个地球直径',sx,yy-40,'12px system-ui','#adc8d7');
-        }
-        const size = Math.max(12, bigR * 1.15);
+          const allMoons = stage === 'planet' ? window.SolarBodies.system(key) : [];
+          const moons = allMoons.filter(moon => !moon.far);
+          let orbitScale = 0;
+          if (moons.length) {
+            const maxOrbit = Math.max(...moons.map(moon => moon.orbit));
+            orbitScale = clamp(Math.min(area.w * .44, area.h * .40) / maxOrbit, 2.4, 60);
+            // Orbits keep their real spacing; the planet and moons get a display
+            // floor so they stay recognisable. The caption states the factor.
+            radius = Math.max(orbitScale, area.w < 560 ? 11 : 16);
+          }
+          m.planetFocus = {key, radius, orbitScale: stage === 'planet' ? orbitScale : 0};
+          const feat = m.feature && m.feature.key === key ? window.SolarBodies.featureCenter(key, m.feature.index, t) : null;
+          if (feat) radius = clamp(radius * 1.75, 40, Math.min(area.w, area.h) * .58);
+          const rotation = feat ? feat.rotation : (m.bodyYaw || 0);
+          const latitude = feat ? feat.latitude : (m.bodyPitch || 0);
+          m.lastBodyYaw = rotation; m.lastBodyPitch = latitude;
+          window.SolarBodies.draw(c, key, q.x, q.y, radius, 0, t, {
+            moons: stage === 'planet' && moons.length > 0,
+            orbits: stage === 'planet' && moons.length > 0,
+            labels: stage === 'planet' && moons.length > 0,
+            hd: true,
+            moonList: stage === 'planet' && moons.length ? moons : undefined,
+            moonOpen: stage === 'planet' ? 1 : undefined,
+            forceMoons: stage === 'planet',
+            orbitScale: stage === 'planet' && orbitScale ? orbitScale : undefined,
+            rotation, latitude,
+            features: stage === 'body',
+            onMoon: stage === 'planet' && moons.length ? moon => {
+              const member = window.SolarBodies.children(key).find(m => m.solarKey === moon.key);
+              const x = q.x + moon.x, y = q.y + moon.y, rr = Math.max(16, moon.r);
+              if (member) hit(s, x - rr, y - rr, rr * 2, rr * 2, {solarMember:member});
+            } : undefined,
+            onFeature: marks => {
+              m.featureMarks = marks;
+              for (const mark of marks) hit(s, mark.x - 8, mark.y - 8, 16, 16, {feature:{key, index:mark.index}});
+            }
+          });
+          if (stage === 'planet' && moons.length) {
+            const far = allMoons.filter(moon => moon.far);
+            const farthest = moons.reduce((a, b) => a.orbit > b.orbit ? a : b, moons[0]);
+            const mag = radius / orbitScale;
+            const line = `卫星轨道按真实距离 · ${farthest.name} ${farthest.distanceKm.toLocaleString('zh-CN')} km` + (mag > 1.04 ? ` · 天体尺寸放大 ×${mag.toFixed(1)}` : '') + (far.length ? ` · ${far.length} 颗远卫星在图外` : '');
+            c.font = '11px system-ui'; const tw = c.measureText(line).width;
+            const x = clamp(q.x - tw / 2, area.x + 10, area.x + area.w - tw - 10);
+            labelText(c, line, x, area.y + 28, '11px system-ui', 'rgba(190,211,220,.82)');
+            const hint = '再次点击行星进入球面特写';
+            const hw = c.measureText(hint).width;
+            labelText(c, hint, clamp(q.x - hw / 2, area.x + 10, area.x + area.w - hw - 10), area.y + 46, '10px system-ui', 'rgba(160,184,196,.62)');
+          }
+          if (stage === 'body') {
+            const all = window.SolarBodies.features[key] || [];
+            const visible = new Map((m.featureMarks || []).map(mark => [mark.index, mark]));
+            const period = window.SolarBodies.period(key);
+            const bx = area.x + 18;
+            let by = area.y + 22;
+            if (period) {
+              const h = Math.abs(period);
+              const span = h < 48 ? `${h.toFixed(1)} 小时` : `${(h / 24).toFixed(1)} 天`;
+              labelText(c, `自转 ${period < 0 ? '逆向 ' : ''}${span} · 显示加速`, bx, by, '10px ui-monospace,monospace', 'rgba(180,200,212,.72)');
+              by += 17;
+            }
+            if (m.feature) {
+              const f = all[m.feature.index];
+              const text = f ? `特写 · ${f.name} · ${f.note}` : '特写';
+              c.font = '600 12px system-ui'; const tw = c.measureText(text).width;
+              c.fillStyle = 'rgba(6,14,24,.78)'; c.fillRect(bx - 4, by - 8, tw + 8, 17);
+              labelText(c, text, bx, by, '600 12px system-ui', '#ffd39b');
+              const back = '返回全景';
+              c.font = '10px system-ui'; const bw = c.measureText(back).width;
+              c.fillStyle = 'rgba(6,14,24,.78)'; c.fillRect(bx - 4, by + 9, bw + 14, 18);
+              labelText(c, back, bx + 3, by + 18, '10px system-ui', '#ffd1ac');
+              hit(s, bx - 4, by + 9, bw + 14, 18, {featureBack:true});
+              labelText(c, '也可以点击远处空白处', bx + bw + 16, by + 18, '10px system-ui', 'rgba(160,184,196,.55)');
+            } else {
+              if (all.length) {
+                for (let i = 0; i < Math.min(all.length, 4); i++) {
+                  const f = all[i], shown = visible.has(i);
+                  const text = `${i + 1}  ${f.name}${shown ? '' : ' · 背面'} · ${f.note}`;
+                  c.font = '11px system-ui'; const tw = c.measureText(text).width;
+                  c.fillStyle = 'rgba(6,14,24,.72)'; c.fillRect(bx - 4, by - 8, tw + 8, 16);
+                  labelText(c, text, bx, by, '11px system-ui', shown ? '#d6e3ec' : 'rgba(160,184,196,.55)');
+                  hit(s, bx - 4, by - 8, tw + 8, 16, {feature:{key, index:i}});
+                  by += 18;
+                }
+              } else {
+                labelText(c, '暂无地表地标', bx, by, '10px system-ui', 'rgba(160,184,196,.6)');
+                by += 18;
+              }
+              labelText(c, '点击名称定位 · 拖动旋转 · 再次点击行星返回系统', bx, by + 2, '10px system-ui', 'rgba(160,184,196,.6)');
+            }
+          }
+        } else if (draw) draw(c, b.artId, q.x, q.y, radius, t, true);
+        const size = Math.max(18, radius * 1.15);
         hit(s, q.x - size, q.y - size, size * 2, size * 2, {indices:[p.i]});
-        occupied.push({x:q.x - bigR - 4, y:q.y - bigR - 4, w:bigR * 2 + 8, h:bigR * 2 + 8});
+        occupied.push({x:q.x - radius - 4, y:q.y - radius - 4, w:radius * 2 + 8, h:radius * 2 + 8});
         const text = b?.name || '';
         c.font = '650 13px system-ui'; const tw = c.measureText(text).width;
-        labelText(c, text, clamp(q.x - tw / 2, 8, s.w - tw - 8), clamp(q.y + bigR + 18, 12, s.h - 16), '650 13px system-ui', '#ffd39b');
-        m.labels.push({id:String(p.i), x:q.x - tw / 2, y:q.y + bigR + 10, w:tw, h:18});
+        labelText(c, text, clamp(q.x - tw / 2, 8, s.w - tw - 8), clamp(q.y + radius + 18, 12, s.h - 16), '650 13px system-ui', '#ffd39b');
+        m.labels.push({id:String(p.i), x:q.x - tw / 2, y:q.y + radius + 10, w:tw, h:18});
         points.push({id:String(p.i), index:p.i, name:text, x:q.x, y:q.y, r:bigR, focused:true});
         continue;
       }
@@ -453,22 +646,26 @@
       const solar = p.i <= (l.solarEnd ?? -1);
       const solarBody = solar && solarDetail && b?.name !== '太阳';
       const r = solar ? (solarDetail ? bodyRadius(b, m) : clamp(bodyRadius(b, m), 1.4, 5)) : bodyRadius(b, m);
-      if ((solarBody || !solar) && draw) draw(c, b.artId, q.x, q.y, r, t, false, solarBody ? {moonScale:1.6, orbits:m.zoom >= 6, labels:false} : undefined);
-      else {
+      const dim = lensDim(p);
+      if ((solarBody || !solar) && draw) {
+        c.save(); if (dim) c.globalAlpha = .34;
+        draw(c, b.artId, q.x, q.y, r, t, false, solarBody ? {moonScale:1.6, orbits:m.zoom >= 6, labels:false} : undefined);
+        c.restore();
+      } else {
         c.fillStyle = solar ? (b?.color || '#c9d6dd') : '#c9d6dd';
-        c.globalAlpha = solar ? .72 : 1;
+        c.globalAlpha = dim ? .3 : solar ? .72 : 1;
         c.beginPath(); c.arc(q.x, q.y, r, 0, tau); c.fill(); c.globalAlpha = 1;
       }
       const size = Math.max(6, r * 1.5);
       hit(s, q.x - size, q.y - size, size * 2, size * 2, {indices:[p.i]});
       occupied.push({x:q.x - r - 2, y:q.y - r - 2, w:r * 2 + 4, h:r * 2 + 4});
-      points.push({id:String(p.i), index:p.i, name:b?.name || '', x:q.x, y:q.y, r});
+      points.push({id:String(p.i), index:p.i, name:b?.name || '', x:q.x, y:q.y, r, km:p.km});
     }
     m.points = points;
     // A single solar-system badge keeps the inner 31 stops from burying the chart.
     const solarCount = (l.solarEnd ?? -1) + 1;
     const probeCount = solarCount - ((orbit().solarChartEnd ?? solarCount - 1) + 1);
-    if (solarCount > 0 && !solarDetail) {
+    if (solarCount > 0 && !solarDetail && !lens) {
       const text = '太阳系 · ' + solarCount + ' 站' + (probeCount > 0 ? ' · ' + probeCount + ' 艘探测器' : '');
       c.font = '600 11px system-ui'; const tw = c.measureText(text).width;
       const x = center.x + 13, y = center.y + 17;
@@ -485,6 +682,8 @@
     for (const p of labels) {
       if (p.focused) continue;
       const pr = priority(p), b = rt[p.index];
+      const dim = lensDim(p);
+      if (dim && pr > 2) continue;
       const important = pr <= 2;
       if (!important && m.zoom < 1.35 && pr > 3) continue;
       const font = (pr <= 1 ? '650 ' : pr <= 3 ? '560 ' : '500 ') + (pr <= 2 ? 11 : 10) + 'px system-ui';
@@ -505,7 +704,9 @@
         }
         if (!free(box)) continue;
       }
+      c.save(); if (dim) c.globalAlpha = .55;
       labelText(c, p.name, box.x + 1, box.y + height / 2, font, pr <= 2 ? '#ffd39b' : pr <= 3 ? '#d4e0e7' : '#a8c1cc');
+      c.restore();
       occupied.push(box); m.labels.push({id:p.id, ...box});
       hit(s, box.x - 2, box.y - 1, box.w + 4, box.h + 2, {indices:[p.index]});
     }
@@ -513,9 +714,9 @@
       drawBadges(c, s, planBadges(c, s, fleetItems, occupied)); m.fleet = s.shown;
     }
     if (!focused) {
-      labelText(c, '统一航图 · 距离环螺旋', 15, s.h - 104, '10px ui-monospace,monospace', 'rgba(190,211,220,.68)');
-      labelText(c, '太阳系与深空共用同一张俯视航图 · 虚线为航线', 15, s.h - 89, '10px system-ui', 'rgba(160,184,196,.58)');
+      labelText(c, lens ? '焦点镜头 · 段内线性' : '统一航图 · 拖动旋转', 15, s.h - 104, '10px ui-monospace,monospace', 'rgba(190,211,220,.68)');
+      labelText(c, lens ? '段外压缩 · 方位与航线不变' : '方向真实 · 距离压缩 · Shift 平移 · 双击俯视', 15, s.h - 89, '10px system-ui', 'rgba(160,184,196,.58)');
     }
   }
-  window.ExpeditionMap = {create, draw, reset, zoomAt, pan, focus};
+  window.ExpeditionMap = {create, draw, reset, zoomAt, pan, focus, setLens, selectFeature, clearFeature, project:(m, index) => {const l=m.layout, p=l?.base?.[index]; return p ? screen(m, p) : null;}};
 })();

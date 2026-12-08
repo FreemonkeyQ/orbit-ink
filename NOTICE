@@ -63,7 +63,7 @@ The older NASA/JPL maps listed above are retained in the asset archive.
 
 ## Observational image library
 
-The 35 images in `assets/observations/` were retrieved through NASA's public
+The 40 images in `assets/observations/` were retrieved through NASA's public
 Image and Video Library API. Per-file original URL, title, observing band, credit,
 licence and dimensions are retained in [assets/celestial-media.json](assets/celestial-media.json).
 Images were resized (longest edge at most 2048 px) and WebP-encoded; no surface

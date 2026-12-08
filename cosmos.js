@@ -922,6 +922,16 @@
   function rememberBody(s){const stack=s.bodyStack||=[];if(stack.length>=12)stack.shift();stack.push(snapshotCamera(s));}
   function deepTarget(s){return s.deepObject || route[s.body];}
   function isDeepScene(s){return s.mode==='body'&&(s.deepObject||window.DeepSystem?.has(deepTarget(s)?.name)||window.DeepView?.has(deepTarget(s)?.name));}
+  function solarBodyStage(s){
+    const ep=s.expedition;
+    return s.mode==='expedition'&&ep&&(ep.stage==='planet'||ep.stage==='body')&&Number.isInteger(ep.subject)&&ep.subject<=(window.OrbitRules?.solarTourEnd??-1);
+  }
+  function chartScaleState(s){
+    const mode=s.threeD&&s.mode!=='body'?s.mode+'3d':s.mode;
+    if(mode==='near'||mode==='near3d'||s.view==='near'||mode==='leg'||mode==='leg3d'||s.view==='leg'||(s.mode==='expedition'&&s.expedition?.stage==='leg'))return 'leg';
+    const lens=s.expedition?.lens||'full';
+    return lens==='near'?'stars':lens;
+  }
   function restoreCamera(s){
     if(s.mode==='body'&&Number.isInteger(s.deepSelection)){beginFade(s);s.deepSelection=null;s.deepZoom=1;return;}
     const nested=!!s.bodyStack?.length;
@@ -1143,15 +1153,32 @@
     const at=e=>{const r=canvas.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
     canvas.addEventListener('contextmenu',e=>e.preventDefault());
     for(const el of document.querySelectorAll('#deep-presets [data-view]'))el.onclick=()=>{
-      if(s.mode!=='body')return;
       const v=el.dataset.view;
-      s.pitch=v==='top'?1.48:v==='side'?.12:.86;
-      s.yaw=v==='top'?.35:.55;
-      displayMatrix(s);report(s);updateCameraUI(canvas,s);
+      if(s.mode==='body'){
+        s.observationOverride='structure';
+        s.pitch=v==='top'?1.48:v==='side'?.12:.86;
+        s.yaw=v==='top'?.35:.55;
+        displayMatrix(s);report(s);updateCameraUI(canvas,s);
+      }else if(solarBodyStage(s)){
+        const ep=s.expedition;
+        ep.feature=null;ep.featureMarks=[];ep.bodyYaw=0;
+        ep.bodyPitch=v==='top'?1.1:v==='side'?0:.55;
+        updateCameraUI(canvas,s);
+      }
+    };
+    for(const el of document.querySelectorAll('#deep-presets [data-observation]'))el.onclick=()=>{
+      if(s.mode!=='body')return;
+      const target=deepTarget(s);
+      if(!target||!window.CelestialMedia?.get?.(target.name))return;
+      s.observationOverride=(s.observationOverride||'image')==='image'?'structure':'image';
+      updateCameraUI(canvas,s);
     };
     canvas.addEventListener('wheel',e=>{if(!s.center)return;e.preventDefault();const p=at(e);
       zoomAt(s,p.x,p.y,Math.exp(clamp(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?s.h:1)*.006,-3,3)));
     },{passive:false});
+    canvas.addEventListener('dblclick',()=>{
+      if(s.mode==='expedition'&&!solarBodyStage(s)&&s.expedition){s.expedition.camYaw=0;s.expedition.camPitch=0;updateCameraUI(canvas,s);}
+    });
     canvas.addEventListener('pointerdown',e=>{
       if(!s.center)return;const p=at(e);pointers.set(e.pointerId,p);canvas.setPointerCapture(e.pointerId);
       if(pointers.size===1){start=p;moved=false;isPan=e.shiftKey||e.button===2||e.button===1;}else moved=true;
@@ -1159,9 +1186,12 @@
     canvas.addEventListener('pointermove',e=>{
       const old=pointers.get(e.pointerId);
       if(!old){
-        if((s.mode==='solar'||s.mode==='expedition') && e.pointerType==='mouse'){
+        if(solarBodyStage(s)&&e.pointerType==='mouse'){
+          canvas.classList.add('cursor-move');canvas.classList.remove('cursor-hit');
+        }else if((s.mode==='solar'||s.mode==='expedition') && e.pointerType==='mouse'){
           const atCursor=at(e);
-          canvas.style.cursor=s.hits.some(hit=>atCursor.x>=hit.x0&&atCursor.x<=hit.x1&&atCursor.y>=hit.y0&&atCursor.y<=hit.y1)?'pointer':'grab';
+          canvas.classList.toggle('cursor-hit',s.hits.some(hit=>atCursor.x>=hit.x0&&atCursor.x<=hit.x1&&atCursor.y>=hit.y0&&atCursor.y<=hit.y1));
+          canvas.classList.remove('cursor-move');
         }
         return;
       }
@@ -1173,6 +1203,20 @@
         if(s.mode==='solar')s.solar.bearing+=Math.atan2(p.y-other.y,p.x-other.x)-Math.atan2(old.y-other.y,old.x-other.x);
         zoomAt(s,(old.x+other.x)/2,(old.y+other.y)/2,a/b);pan(s,dx/2,dy/2);
       }else if(s.mode==='solar' && (isPan||e.shiftKey)){s.solar.bearing+=dx*.009;}
+      else if(solarBodyStage(s)&&!isPan&&!e.shiftKey){
+        const ep=s.expedition;
+        if(ep.feature){ep.bodyYaw=ep.lastBodyYaw||ep.bodyYaw;ep.bodyPitch=ep.lastBodyPitch||ep.bodyPitch;}
+        ep.feature=null;ep.featureMarks=[];
+        ep.bodyYaw=(ep.bodyYaw+dx*.006)%tau;
+        ep.bodyPitch=clamp(ep.bodyPitch-dy*.006,-1.2,1.2);
+        updateCameraUI(canvas,s);
+      }
+      else if(s.mode==='expedition'&&!isPan&&!e.shiftKey){
+        const ep=s.expedition;
+        ep.camYaw=(ep.camYaw+dx*.006)%tau;
+        ep.camPitch=clamp(ep.camPitch-dy*.006,-1.52,1.52);
+        updateCameraUI(canvas,s);
+      }
       else if(!s.threeD||isPan||e.shiftKey){pan(s,dx,dy);}
       else{
         const deep=isDeepScene(s);
@@ -1185,11 +1229,16 @@
       const p=at(e);
       if(s.mode==='body'){
         const hit=s.deepHits?.find(a=>p.x>=a.x0&&p.x<=a.x1&&p.y>=a.y0&&p.y<=a.y1);
+        if(hit?.photo){window.CelestialUI?.showPhoto?.(hit.photo);return;}
         if(hit?.member){cameraCommand(canvas,'member',hit.member);return;}
         if(Number.isInteger(hit?.planetIndex)){cameraCommand(canvas,'planet',hit.planetIndex);return;}
       }
       const hits=s.hits.filter(a=>p.x>=a.x0&&p.x<=a.x1&&p.y>=a.y0&&p.y<=a.y1);
-      if(!hits.length)return;
+      const backHit=hits.find(a=>a.featureBack);
+      if(backHit){if(window.ExpeditionMap?.clearFeature)window.ExpeditionMap.clearFeature(s.expedition);return;}
+      const featureHit=hits.find(a=>a.feature);
+      if(featureHit){if(window.ExpeditionMap?.selectFeature)window.ExpeditionMap.selectFeature(s.expedition,featureHit.feature.key,featureHit.feature.index);return;}
+      if(!hits.length){if(s.expedition?.feature&&window.ExpeditionMap?.clearFeature)window.ExpeditionMap.clearFeature(s.expedition);return;}
       // A probe or belt can share a pixel with its planet. Prefer fleet
       // badges, then the solar badge, then real bodies, then other objects.
       const score=h=>h.id!=null?5:h.solarId!=null?4:h.solarMember?3.5:h.expeditionSolar?3:(h.indices?.length?(route[h.indices[0]]?.kind==='moon'?1.5:['planet','dwarf','asteroid','star'].includes(route[h.indices[0]]?.kind)?2:1):0);
@@ -1681,13 +1730,35 @@
     if(canvas.id!=='space')return;
     const mode=s.threeD && s.mode!=='body'?s.mode+'3d':s.mode;
     const selected=s.solar.selected, show=s.solar.showRoute;
-    const key=mode+'/'+selected+'/'+show+'/'+(s.view||'')+'/'+(s.expedition?.stage||'')+'/'+(mode==='body'?Math.round((s.pitch||0)*10):'')+'/'+(deepTarget(s)?.name||'')+'/'+(s.deepSelection??'');
-    const picker=document.querySelector('.fk-view-picker');
-    if(key===s.uiKey && picker===s.uiPicker)return;
-    s.uiKey=key;s.uiPicker=picker;
+    const key=mode+'/'+selected+'/'+show+'/'+(s.view||'')+'/'+(s.expedition?.stage||'')+'/'+(s.expedition?.lens||'')+'/'+(s.expedition?.bodyPitch?.toFixed(2)||'')+'/'+(mode==='body'?Math.round((s.pitch||0)*10):'')+'/'+(deepTarget(s)?.name||'')+'/'+(s.deepSelection??'')+'/'+(s.observationOverride||'')+'/'+(window.CelestialMedia?.info?.().revision||0);
+    if(key===s.uiKey)return;
+    s.uiKey=key;
     const solar=mode==='solar',expedition=mode==='expedition';
-    canvas.style.cursor=solar||expedition?'grab':'';
-    canvas.setAttribute('aria-label',solar?'太阳系日心星图。拖动平移，滚轮缩放，按住 Shift 拖动可旋转。也可在天体列表中定位。':expedition?'远征航图。真实方向与对数距离，滚轮缩放，拖动平移；点击天体查看档案。':'航行星图。拖动观察，滚轮或双指捏合缩放。');
+    canvas.classList.toggle('cursor-move', !!solarBodyStage(s));
+    if(!solar&&!expedition)canvas.classList.remove('cursor-hit');
+    canvas.setAttribute('aria-label',solar?'太阳系日心星图。拖动平移，滚轮缩放，按住 Shift 拖动可旋转。也可在天体列表中定位。':expedition?'远征航图。真实方向与压缩距离；拖动旋转，Shift 拖动平移，双击回到俯视，滚轮缩放；点击天体查看档案。':'航行星图。拖动观察，滚轮或双指捏合缩放。');
+    const lensBar=document.getElementById('chart-lenses');
+    if(lensBar){
+      if(!lensBar.dataset.wired){
+        lensBar.dataset.wired='1';
+        lensBar.onclick=e=>{
+          const btn=e.target.closest('[data-scale]');
+          if(!btn)return;
+          const scale=btn.dataset.scale;
+          if(scale==='leg'){cameraCommand(canvas,'leg');return;}
+          if(s.mode!=='expedition'||s.expedition?.stage!=='expedition')cameraCommand(canvas,'expedition');
+          const key=scale==='stars'?'near':scale;
+          if(s.expedition&&window.ExpeditionMap?.setLens)window.ExpeditionMap.setLens(s.expedition,key);
+        };
+      }
+      const active=chartScaleState(s);
+      for(const b of lensBar.querySelectorAll('[data-scale]'))b.setAttribute('aria-pressed',String(b.dataset.scale===active));
+      const activeBtn=active?lensBar.querySelector(`[data-scale="${active}"]`):null;
+      if(activeBtn&&lensBar.scrollWidth>lensBar.clientWidth+1){
+        const target=activeBtn.offsetLeft-(lensBar.clientWidth-activeBtn.offsetWidth)/2;
+        lensBar.scrollLeft=Math.max(0,Math.min(lensBar.scrollWidth-lensBar.clientWidth,target));
+      }
+    }
     if(mode==='body')canvas.setAttribute('aria-label',`${deepTarget(s)?.name||'天体'}检视。拖动或方向键旋转，滚轮或加减键缩放；成员与观测资料可在档案中操作。`);
     if(document.body.classList.contains('celestial-inspection'))canvas.setAttribute('aria-describedby','celestial-dossier');else canvas.removeAttribute('aria-describedby');
     document.body.classList.toggle('solar-view',solar);
@@ -1695,9 +1766,23 @@
     const presets=document.getElementById('deep-presets');
     if(presets){
       const deep=isDeepScene(s)&&!s.deepObject?.solarKey;
-      presets.hidden=!deep;
-      const view=s.pitch>1.25?'top':s.pitch<.35?'side':'oblique';
-      for(const el of presets.querySelectorAll('[data-view]'))el.setAttribute('aria-pressed',String(el.dataset.view===view));
+      const solarBody=solarBodyStage(s)&&s.expedition.stage==='body';
+      const target=deepTarget(s);
+      const media=deep&&target&&window.CelestialMedia?.get?.(target.name);
+      const imageMode=!!media&&(s.observationOverride||'image')==='image';
+      presets.hidden=!(deep||solarBody);
+      const bodyPitch=s.expedition?.bodyPitch||0;
+      const view=deep?(s.pitch>1.25?'top':s.pitch<.35?'side':'oblique'):(bodyPitch>.8?'top':bodyPitch<.25?'side':'oblique');
+      for(const el of presets.querySelectorAll('[data-view]')){
+        el.hidden=imageMode;
+        el.setAttribute('aria-pressed',String(el.dataset.view===view));
+      }
+      const observation=presets.querySelector('[data-observation]');
+      if(observation){
+        observation.hidden=!(deep&&media);
+        observation.setAttribute('aria-pressed',String(imageMode));
+        observation.textContent=imageMode?'结构重建':'观测影像';
+      }
     }
     const caption=document.querySelector('.solar-caption');
     if(caption){
@@ -1721,17 +1806,6 @@
       button.querySelector('span').textContent=show?'星位图':'航线图';
       button.title=show?'查看固定历元的真实天体方位':'查看从太阳向外展开的航程示意';
       button.setAttribute('aria-pressed',String(!show));
-    }
-    if(picker){
-      const stage=s.expedition?.stage;
-      const current=s.mode==='map'?(s.view||''):s.mode==='expedition'?(stage==='solar'?'system':stage==='leg'?'leg':stage==='expedition'?'expedition':stage):mode.startsWith('near')?'near':mode.startsWith('leg')?'leg':mode;
-      const target=deepTarget(s);
-      let title=mode==='body'?(Number.isInteger(s.deepSelection)||target?.kind==='planet'?'行星检视':s.deepObject?.solarKey?'卫星检视':s.deepObject?({galaxy:'星系结构',cluster:'星团 / 星系群',nebula:'星云结构',blackhole:'黑洞',neutronstar:'中子星',star:'恒星'}[target.kind]||'结构检视'):window.DeepSystem?.has(target?.name)?'恒星系统':window.DeepView?.has(target?.name)?window.DeepView.kind(target.name):'天体检视'):s.mode==='expedition'&&stage==='planet'?'行星系统':s.mode==='expedition'&&stage==='body'?'天体检视':'视角';
-      for(const el of picker.querySelectorAll('[data-mode]')){
-        const active=el.dataset.mode===current;el.setAttribute('aria-pressed',String(active));
-        if(active)title=el.textContent;
-      }
-      picker.querySelector('summary span').textContent=title;
     }
   }
   function paint(c,s,t){
@@ -1829,7 +1903,8 @@
     if(s.mode==='expedition'){
       const m=s.expedition;
       return {mode:'expedition',dimensionality:'2.5D',backend:s.backend,focusId:s.focusId,leg:s.target?.pilot.index,
-        zoom:m.zoom,panX:m.panX,panY:m.panY,kmPerPixel:null,chartType:'expedition',stage:m.stage,subject:m.subject,deepBounds:s.deepBounds,
+        zoom:m.zoom,panX:m.panX,panY:m.panY,kmPerPixel:null,chartType:'expedition',view:s.view,stage:m.stage,subject:m.subject,deepBounds:s.deepBounds,
+        lens:m.lens,planetFocus:m.planetFocus,camYaw:m.camYaw,camPitch:m.camPitch,feature:m.feature,bodyYaw:m.bodyYaw,bodyPitch:m.bodyPitch,lastBodyYaw:m.lastBodyYaw,lastBodyPitch:m.lastBodyPitch,featureMarks:(m.featureMarks||[]).map(mark=>({name:mark.name,note:mark.note,index:mark.index,x:mark.x,y:mark.y,r:mark.r})),featureHits:(s.hits||[]).filter(h=>h.feature).map(h=>({...h.feature,x0:h.x0,y0:h.y0,x1:h.x1,y1:h.y1})),solarMemberHits:(s.hits||[]).filter(h=>h.solarMember).map(h=>({name:h.solarMember.name,x0:h.x0,y0:h.y0,x1:h.x1,y1:h.y1})),
         scaleText:'统一航图 · 距离环 · '+m.zoom.toFixed(2)+'×',points:m.points,labels:m.labels,fleet:m.fleet};
     }
     return {kmPerPixel:s.scale,mode:s.threeD&&s.mode!=='body'?s.mode+'3d':s.mode,dimensionality:s.threeD?'3D':'2.5D',focusId:s.focusId,leg:s.leg,nextIndex:s.next,body:s.mode==='body'?s.body:undefined,backend:s.backend,fleet:s.shown,

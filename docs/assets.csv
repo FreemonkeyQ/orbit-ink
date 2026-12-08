@@ -8,7 +8,7 @@ Earth globe,https://www.nasa.gov/image-article/blue-marble-view-from-apollo-17/,
 Moon globe,https://science.nasa.gov/resource/lunar-near-side/,NASA GSFC Arizona State University LRO image color adjusted,0
 Star field,locally generated and bundled as deep-field.jpg,original,0
 "mercury-map.jpg venus-map.jpg mars-hd-map.jpg jupiter-hd-map.jpg saturn-hd-map.jpg uranus-map.jpg neptune-map.jpg pluto-map.jpg",https://www.solarsystemscope.com/textures/,"Solar System Scope CC BY 4.0; 2048x1024 materials, Jupiter 4096x2048; processed NASA-derived materials with enhanced colours and possible fictional gap filling. Pluto uses NASA New Horizons imagery. Not raw observation maps.",0
-assets/observations/*.webp,assets/celestial-media.json,"35 images retrieved from NASA Image and Video Library; per-file source/credit/licence/dimensions in manifest. NASA media guidelines or explicitly marked ESO CC BY 4.0; resized and WebP-encoded. Not MIT.",0
+assets/observations/*.webp,assets/celestial-media.json,"40 images retrieved from NASA Image and Video Library; per-file source/credit/licence/dimensions in manifest. NASA media guidelines or explicitly marked ESO CC BY 4.0; resized and WebP-encoded. Not MIT.",0
 
 refinement-sketch.png,drawn in this game during browser acceptance,original,0
 refinement-example.png,reference-conditioned Codex image generated from refinement-sketch,AI-generated game asset,local Codex plan usage
