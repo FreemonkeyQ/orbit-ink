@@ -1156,7 +1156,7 @@
   }
   function scene(canvas,w,h,state){
     let s=scenes.get(canvas);
-    if(!s){s={canvas,mode:'expedition',view:'expedition',positioned:true,solar:window.SolarMap.create(),expedition:window.ExpeditionMap?.create(),center:pt([0,0,0]),scale:1,threeD:false,free:false,base:I,matrix:I,yaw:0,pitch:0,tracks:new Map(),members:[],hits:[],camera:null,fade:null,beforeBody:null};scenes.set(canvas,s);bind(canvas,s);}
+    if(!s){s={canvas,mode:'expedition',view:'expedition',positioned:true,solar:window.SolarMap.create(),expedition:window.ExpeditionMap?.create(),center:pt([0,0,0]),scale:1,threeD:false,free:false,base:I,matrix:I,yaw:0,pitch:0,tracks:new Map(),members:[],hits:[],camera:null,fade:null,beforeBody:null};scenes.set(canvas,s);bind(canvas,s);}if(s.expedition)s.expedition.owner=s;
     const resized=s.w!==w||s.h!==h;
     s.w=w;s.h=h;s.focal=Math.max(h*.95,180);s.ox=w*.50;s.oy=h*.47;s.near=6371/Math.min(w*.48,h*.72);
     s.fleet=state.fleet;s.reduced=state.reducedMotion;s.selfId=s.fleet?.selfId??'local';s.ownerId=s.fleet?.ownerId;
@@ -1719,7 +1719,7 @@
       yaw:s.yaw,pitch:s.pitch,projectedCenter:{x:p.hi[0],rx:p.lo[0],y:p.hi[1],ry:p.lo[1],z:p.hi[2],rz:p.lo[2]},
       scaleText:(!s.threeD&&s.mode==='near'?nearLength(s.scale):formatLength(s.scale))+'/px'};
   }
-  window.Cosmos={route,render,thumbnail,cameraCommand,cameraInfo,nearby,drawBody:body};
+  window.Cosmos={route,render,thumbnail,cameraCommand,cameraInfo,nearby,drawBody:body,beginFade};
   for(const [key,file] of [['earth','earth.jpg'],['moon','moon.jpg'],['sky','deep-field.jpg']]){
     const img=new Image();
     img.onload=()=>{

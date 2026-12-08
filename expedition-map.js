@@ -51,7 +51,7 @@
     return body != null && bodyDistance <= distance + 120 ? body : best;
   }
   function create() {
-    return {zoom:1, panX:0, panY:0, goal:null, stage:'expedition', subject:null, stageZoom:1, layout:null, points:[], labels:[], fleet:[]};
+    return {zoom:1, panX:0, panY:0, goal:null, stage:'expedition', subject:null, stageZoom:1, owner:null, layout:null, points:[], labels:[], fleet:[]};
   }
   function layoutOf(w,h) {
     const short = h < 540;
@@ -116,6 +116,10 @@
     const l = m.layout;
     return {x:l.cx + (p.x - l.cx) * m.zoom + m.panX, y:l.cy + (p.y - l.cy) * m.zoom + m.panY};
   }
+  function screenAt(m, p, zoom, panX, panY) {
+    const l = m.layout;
+    return {x:l.cx + (p.x - l.cx) * zoom + panX, y:l.cy + (p.y - l.cy) * zoom + panY};
+  }
   function reset(m) {m.zoom = 1; m.panX = m.panY = 0; m.goal = null; m.stage = 'expedition'; m.subject = null; m.stageZoom = 1;}
   function step(m) {
     if (!m.goal) return;
@@ -147,6 +151,9 @@
     } else if (target && Number.isInteger(target.index)) {
       stage = 'leg'; framing = fit(l, [target.index], w, h, extra);
     }
+    // A stage change swaps what is drawn (other bodies hide, the subject grows),
+    // so cross-fade from the last frame instead of popping.
+    if ((m.stage !== stage || m.subject !== subject) && m.owner && window.Cosmos?.beginFade) window.Cosmos.beginFade(m.owner);
     m.stage = stage; m.subject = subject; m.stageZoom = framing.zoom;
     m.goal = {from:{zoom:m.zoom, panX:m.panX, panY:m.panY}, to:{zoom:framing.zoom, panX:-(framing.ax - l.cx) * framing.zoom, panY:-(framing.ay - l.cy) * framing.zoom}, start:Date.now()};
   }
@@ -372,9 +379,13 @@
     for (const p of l.base) {
       if (focused && p.i !== subject) continue;
       const q = screen(m, p);
-      if (q.x < -30 || q.y < -30 || q.x > s.w + 30 || q.y > s.h + 30) continue;
+      const isSubject = focusPoint && p.i === subject;
+      if (!isSubject && (q.x < -30 || q.y < -30 || q.x > s.w + 30 || q.y > s.h + 30)) continue;
       const b = rt[p.i];
       if (focusPoint && p.i === subject) {
+        // Keep the subject where the camera is heading, so it never slides
+        // across the chart while the framing tweens.
+        const q = m.goal ? screenAt(m, p, m.goal.to.zoom, m.goal.to.panX, m.goal.to.panY) : screen(m, p);
         // A focused planet system or body keeps its moons, rings and labels.
         const bigR = stage === 'planet' ? clamp(Math.min(s.w, s.h) * .12, 36, 130) : clamp(Math.min(s.w, s.h) * .22, 60, 280);
         const key = BODY_KEYS[b?.name];
