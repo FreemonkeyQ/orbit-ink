@@ -26,6 +26,8 @@
     '我的机库': 'My hangar',
     '新建飞船': 'New ship',
     '编辑当前飞船': 'Edit current ship',
+    '机库还没有飞船。点「新建飞船」，画出属于你的第一艘。': 'Your hangar has no ships yet. Choose “New ship” to draw your first one.',
+    '这艘飞船已不在机库，请新建一艘。': 'This ship is no longer in the hangar. Create a new one.',
     '飞船设计台': 'Ship design bench',
     '关闭设计台': 'Close design bench',
     '装配飞船': 'Equip ship',

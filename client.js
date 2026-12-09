@@ -648,6 +648,17 @@ function renderGarage(refreshImages=false) {
  const list=$('garage-ships'), fleet=ownedShips();
  const ids=new Set(fleet.map(p=>p.id));
  for(const [id,row] of garageRows)if(!ids.has(id)){row.node.remove();garageRows.delete(id);}
+ // An account gets its credential before it draws a first ship. Until then there is no
+ // current hull to edit, so the edit entry is disabled and the list offers the one useful step.
+ $('garage-edit').disabled=!fleet.length;
+ let empty=list.querySelector('.garage-empty');
+ if(!fleet.length){
+  if(!empty){
+   empty=document.createElement('p');empty.className='garage-empty';
+   empty.textContent='机库还没有飞船。点「新建飞船」，画出属于你的第一艘。';
+  }
+  if(list.firstElementChild!==empty)list.prepend(empty);
+ }else if(empty)empty.remove();
  for(const p of fleet){
   let row=garageRows.get(p.id);
   if(!row){
@@ -779,8 +790,11 @@ function afterProfile(){
 }
 function startOnboarding(){
   const isNew=isNewVisitor();
-  if(!myProfile()){onboardingActive=isNew;openProfileDialog(isNew);return true;}
-  if(isNew){onboardingActive=true;editShip(true);return true;}
+  // A joined account can carry no ship: an earlier visit may end before the first drawing,
+  // and the server never seeds a hull. Those pilots must finish the bench before playing too.
+  const needShip=!!world && !ownedShips().length;
+  if(!myProfile()){onboardingActive=isNew||needShip;openProfileDialog(onboardingActive);return true;}
+  if(isNew||needShip){onboardingActive=true;editShip(true);return true;}
   return false;
 }
 profileDialog.addEventListener('cancel',e=>{if(onboardingActive)e.preventDefault();});
@@ -798,6 +812,9 @@ $('profile-skip').onclick=async()=>{
 };
 function editShip(creating=false) {
  if(garage.open)garage.close();
+ // With no hull in the hangar there is nothing to edit, so the bench opens a new drawing
+ // instead of showing the practice default as if the account owned it.
+ if(!creating && !ownedShips().length)creating=true;
  // A new ship starts as a blank board, never a template: the drawing is the whole point.
  const id=currentId(), source=creating ? {type:'drawing',name:'新飞船 '+(ownedShips().length+1),strokes:[]} : pendingDesigns.get(id)||ship;
  let attempt;
@@ -815,6 +832,7 @@ function editShip(creating=false) {
    return true;
   }
   if(currentId()!==id)throw new Error('当前操控已切换，请在机库重新选择这艘船。');
+  if(world && !ownedShips().some(p=>p.id===id))throw new Error('这艘飞船已不在机库，请新建一艘。');
   if(active && !state.result){
    // Swapping a hull mid-flight keeps the ship where it is; nothing is re-flown.
    const unchanged=ship.type===design.type && ship.name===design.name && ship.artId===design.artId && JSON.stringify(ship.strokes)===JSON.stringify(design.strokes);
@@ -885,9 +903,10 @@ persist();showSound();shipPanel();hud();requestAnimationFrame(frame);
 let lastDesignSignature='',connectedOnce=false;
 function receiveWorld(next){
  const own=next.pilots.find(p=>p.id===net.id())||next.pilots.find(p=>(p.ownerId||p.id)===net.ownerId());
+ const prevState=state,hadWorld=!!world;
  world=next;
  if(!own){connectedOnce=true;hud();return;} // A new account with no ship yet: onboarding opens the bench.
- const prevState=state,hadWorld=!!world, sameFlight=hadWorld && prevState.selfId===own.id;
+ const sameFlight=hadWorld && prevState.selfId===own.id;
  const newVisits=rememberVisits(next.pilots);
  if(!hadWorld && !debug)$('saved').textContent='舰队实时同步 · 航行记录保存在本机';
  const sig=JSON.stringify(own.ship);

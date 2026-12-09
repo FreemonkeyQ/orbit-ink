@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-09
+
+### Fixed
+
+- **An empty hangar no longer offers a phantom ship.** An account holds its
+  credential before the pilot draws a first ship, so the hangar can legitimately
+  be empty. It now says so, disables “Edit current ship” while no hull exists,
+  and routes any edit entry to a new drawing instead of opening the practice
+  default as if the account owned it. A pilot whose account has no ship is taken
+  straight to the design bench on load, so the first ship is stored and listed
+  as soon as it is drawn.
+- **Equipping a hull that is no longer in the hangar reports the real cause**
+  instead of a misleading reconnect message.
+
 ## [1.11.0] - 2026-12-08
 
 ### Added

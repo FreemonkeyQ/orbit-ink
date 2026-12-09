@@ -494,6 +494,16 @@ html:has(body.flight-home),body.flight-home{margin:0;overflow:hidden;background:
   scrollbar-width: thin;
   scrollbar-color: #465768 transparent;
 }
+.garage-empty {
+  margin: 18px 6px 14px;
+  padding: 22px 18px;
+  border: 1px dashed #33414f;
+  border-radius: 8px;
+  color: #9fb2c2;
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+}
 .garage-item {
   display: flex;
   align-items: center;
