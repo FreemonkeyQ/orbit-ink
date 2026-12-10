@@ -555,6 +555,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!world&&ac
 addEventListener('pagehide',()=>{updateLocalFlight();persist();});
 addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||''))return;
  if(tour.active&&e.code==='Escape'){e.preventDefault();stopJourney();return;}
  if(e.code==='Escape'&&C.cameraInfo(stage)?.mode==='body'){e.preventDefault();C.cameraCommand(stage,'back');return;}
  if(document.body.classList.contains('celestial-inspection')&&!['Escape','KeyF'].includes(e.code))return;

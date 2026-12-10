@@ -23,12 +23,19 @@
    <div class="sky-brand"><span class="insignia" aria-hidden="true"></span><strong>ORBIT INK</strong><span>星际手稿</span></div>
    <div class="sky-connection"><span class="signal"></span><span id="cam-mode">接入空域</span></div>
    <nav class="sky-actions" aria-label="飞行操作">
+    <div id="body-search" class="body-search" role="search">
+     <button type="button" id="body-search-toggle" class="body-search-toggle" aria-label="搜索天体" aria-expanded="false" aria-controls="body-search-input"><i data-i="search"></i></button>
+     <input id="body-search-input" type="search" role="combobox" aria-label="搜索天体" aria-autocomplete="list" aria-expanded="false" aria-controls="body-search-results" placeholder="搜索天体，例如 半人马座 A" autocomplete="off" spellcheck="false">
+     <div id="body-search-results" class="body-search-results" role="listbox" aria-label="天体搜索结果" hidden></div>
+     <span id="body-search-status" class="sr" role="status"></span>
+    </div>
     <button id="design" class="sky-design"><i data-i="ship"></i><span>我的机库</span></button>
     <button id="open-menu" class="sky-tool" title="菜单" aria-label="菜单"><i data-i="menu"></i></button>
    </nav>
   </header>
   <div id="chart-lenses" class="chart-lenses" aria-label="尺度镜头">
    <span class="lens-label">尺度镜头</span>
+   <button type="button" class="lens-chip" data-scale="ship" aria-pressed="false">飞船近景</button>
    <button type="button" class="lens-chip" data-scale="leg" aria-pressed="false">航段</button>
    <button type="button" class="lens-chip" data-scale="planets" aria-pressed="false">内太阳系</button>
    <button type="button" class="lens-chip" data-scale="outer" aria-pressed="false">外行星</button>
@@ -46,7 +53,7 @@
   <aside id="sky-leaderboard" class="sky-leaderboard" aria-label="共享空域排行榜" hidden></aside>
   <button id="self-camera" class="look-self" hidden>回到我的飞船</button>
   <button id="body-back" class="body-back" title="返回上一视角（Esc）" hidden><i data-i="undo"></i><span>返回</span></button>
-   <div id="deep-presets" class="deep-presets" hidden aria-label="当前天体观察角度"><button data-view="top">俯视</button><button data-view="oblique">斜视</button><button data-view="side">侧视</button><button data-observation aria-pressed="false">观测影像</button></div>
+   <div id="deep-presets" class="deep-presets" hidden aria-label="当前天体观察角度"><button data-view="front">正面</button><button data-view="top">俯视</button><button data-view="oblique">斜视</button><button data-view="side">侧视</button><button data-view="back">背面</button><button type="button" data-galaxy-energy hidden aria-pressed="false">费米气泡（γ射线）</button><button data-observation aria-pressed="false">观测影像</button></div>
    <aside id="celestial-dossier" class="celestial-dossier" aria-label="当前天体观测档案" hidden></aside>
   <div class="flight-hud">
    <div class="hud-destination"><div class="loc-label"><i data-i="locator"></i><span id="sector">SOL SYSTEM</span></div>
@@ -166,7 +173,7 @@
  </div>
 </dialog>
 <dialog id="utility-dialog" class="utility-dialog" aria-labelledby="dlg-title"><div class="dialog-header"><div><span id="dlg-en" class="mission-tag"></span><h2 id="dlg-title"></h2></div><button id="dlg-close" class="icon-btn" aria-label="关闭"><i data-i="close"></i></button></div><div id="dlg-body"></div></dialog>
-<dialog id="celestial-image-dialog" class="celestial-image-dialog" aria-labelledby="celestial-image-title"><header><h2 id="celestial-image-title">观测影像</h2><button type="button" data-close aria-label="关闭观测影像" autofocus>关闭</button></header><figure><img alt=""><figcaption></figcaption></figure></dialog>
+<dialog id="celestial-image-dialog" class="celestial-image-dialog" aria-labelledby="celestial-image-title"><header><h2 id="celestial-image-title">观测影像</h2><button type="button" data-close aria-label="关闭影像" autofocus>关闭</button></header><figure><img alt=""><figcaption></figcaption></figure></dialog>
 <div class="sr" id="announce" role="status"></div>
-<script src="icons.js"></script><script src="rules.js"></script><script src="ship3d.js"></script><script src="hull.js"></script><script src="hangar.js"></script><script src="universe3d.js"></script><script src="solar-geometry.js"></script><script src="solar-bodies.js"></script><script src="solar-map.js"></script><script src="deep-data.js"></script><script src="cosmos.js"></script><script src="deep-system.js"></script><script src="deep-view.js"></script><script src="expedition-map.js"></script><script src="fleet.js"></script><script src="practice-fleet.js"></script><script src="avatars.js"></script><script src="i18n.js"></script><script src="celestial-ui.js"></script><script src="client.js"></script>
+<script src="icons.js"></script><script src="rules.js"></script><script src="celestial-art.js"></script><script src="celestial-volume-cpu.js"></script><script src="celestial-volume-generator.js?v=37"></script><script src="celestial-volume.js?v=35"></script><script src="ship3d.js"></script><script src="hull.js"></script><script src="hangar.js"></script><script src="universe3d.js"></script><script src="solar-geometry.js"></script><script src="solar-bodies.js"></script><script src="solar-map.js"></script><script src="deep-data.js"></script><script src="cosmos.js?v=nebula-angle-limit"></script><script src="deep-system.js"></script><script src="deep-view.js"></script><script src="expedition-map.js"></script><script src="fleet.js"></script><script src="practice-fleet.js"></script><script src="avatars.js"></script><script src="i18n.js"></script><script src="celestial-ui.js"></script><script src="client.js"></script><script src="body-search.js"></script>
 </body></html>

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>M57 实体几何试验 · Orbit Ink</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"../centaurus-hybrid/vendor/three.module.js","three/addons/":"../centaurus-hybrid/vendor/addons/"}}</script>
+</head>
+<body class="ring-model">
+  <header class="topbar"><a class="brand" href="../../">ORBIT INK <span>实验室 / M57 实体几何试验</span></a><div class="top-note">依据 NASA/ESA 公开三维结构独立重建</div></header>
+  <main>
+    <section class="viewer" aria-label="环状星云 M57 三维模型"><canvas id="view" aria-label="可旋转的环状星云三维实体模型"></canvas>
+      <div class="canvas-label"><span class="live-dot"></span><span id="render-status">正在生成 3D 壳层与发射结点…</span></div>
+      <div class="controls"><button data-view="front" aria-pressed="true">正面</button><button data-view="oblique">斜视</button><button data-view="side">侧视</button><button id="auto-rotate">自动旋转</button><span class="drag-hint">拖动旋转 · 滚轮缩放</span></div>
+    </section>
+    <aside class="panel"><div class="eyebrow">独立重建 · 对照 NASA/ESA 3D 演示</div><h1>环状星云 M57</h1><p class="subtitle">NGC 6720 · Hubble 与地面观测建立的三维形态</p>
+      <figure class="reference"><img src="../../assets/observations/ring.webp" alt="NASA/ESA 环状星云多波段观测"><figcaption>Hubble 可见光与地面红外合成观测</figcaption></figure>
+      <div class="legend"><span><i class="legend-observed"></i>颜色参考：公开观测</span><span><i class="legend-inferred"></i>深度：三维结构模型</span></div>
+      <div class="section-title">模型部件</div><ul class="parts"><li>不规则主环与发射壳</li><li>近乎垂直的双极气体瓣</li><li>环内密集结点与外向尖状细丝</li><li>低亮度外晕与中心白矮星</li></ul>
+      <p class="evidence">实体网格、壳层与发射采样点独立存在于 XYZ 空间；没有把观测图铺到球面或多张卡片上。观测图约束主环投影与颜色；未被速度/深度资料约束的局部几何细节仍属推断。本页是独立模型，不是 NASA/ESA 原始模型。</p>
+      <footer><a href="https://esahubble.org/videos/ring3dmodel/" target="_blank" rel="noreferrer">NASA/ESA 官方 3D 环绕演示 ↗</a><span id="model-info">构建中</span></footer>
+    </aside>
+  </main><script type="module" src="./ring-esa-model.js"></script>
+</body></html>

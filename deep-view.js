@@ -8,7 +8,7 @@
   const EMPTY = Object.freeze({});
   const deepKinds = new Set(['star', 'nebula', 'cluster', 'galaxy', 'quasar', 'blackhole', 'neutronstar', 'region']);
   const modelKinds = new Set(['milkyway', 'spiral', 'barred', 'elliptical', 'irregular', 'interacting', 'ring', 'cluster', 'nebula', 'star', 'blackhole', 'pulsar', 'region']);
-  const titles = {milkyway: '银河棒旋结构', spiral: '旋涡星系', barred: '棒旋星系', elliptical: '椭球星系', irregular: '不规则星系', interacting: '相互作用星系', ring: '环形星系', cluster: '星团 / 星系群', nebula: '星云', star: '恒星', blackhole: '黑洞', pulsar: '中子星', region: '空间区域'};
+  const titles = {solid: '实体天体', milkyway: '银河棒旋结构', spiral: '旋涡星系', barred: '棒旋星系', elliptical: '椭球星系', irregular: '不规则星系', interacting: '相互作用星系', ring: '环形星系', cluster: '星团 / 星系群', nebula: '星云', star: '恒星', blackhole: '黑洞', pulsar: '中子星', region: '空间区域'};
   const status = '结构重建 · 位置/尺寸压缩 · 并非实测三维全图';
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const mobileMedia = window.matchMedia?.('(pointer: coarse)');
@@ -25,9 +25,11 @@
   const recordFor = name => route().find(r => r.name === name);
   const targetFor = s => s.deepObject || route()[s.body];
   function solar(r) {
+    if (r && window.CelestialVolume?.get?.(r.artKey || r.name)) return false;
     return !r || r.name === '太阳' || r.region === '太阳系' || r.kind === 'probe' || !deepKinds.has(r.kind);
   }
   function has(name) {
+    if (window.CelestialVolume?.get?.(name)) return true;
     const r = recordFor(name);
     if (r) {
       if (solar(r)) return false;
@@ -38,6 +40,7 @@
   }
   function structure(r) { return r?.structure || window.DeepData?.structures?.[r?.name] || EMPTY; }
   function derive(r, d) {
+    if (['planet', 'moon', 'dwarf', 'asteroid', 'probe'].includes(r.kind)) return 'solid';
     if (modelKinds.has(d.model)) return d.model;
     const text = `${r.name} ${r.shape || ''} ${r.fact || ''}`;
     if (r.kind === 'neutronstar') return 'pulsar';
@@ -326,7 +329,7 @@
       const size = Math.max(1.8, p.s * cam.scale / 320 * q.size * 2.1);
       ctx.globalAlpha = clamp(p.a * (.55 + q.depth * .15), .08, .42);
       ctx.fillStyle = '#060c15';
-      ctx.fillRect(q.x - size / 2, q.y - size / 2, size, size);
+      ctx.beginPath(); ctx.arc(q.x, q.y, size / 2, 0, TAU); ctx.fill();
     }
     ctx.globalCompositeOperation = 'lighter';
     for (const p of m.points) {
@@ -336,7 +339,7 @@
       const size = Math.max(2.2, p.s * cam.scale / 320 * q.size * 2.6);
       ctx.globalAlpha = clamp(p.a * (.32 + q.depth * .10), .06, .38);
       ctx.fillStyle = p.c;
-      ctx.fillRect(q.x - size / 2, q.y - size / 2, size, size);
+      ctx.beginPath(); ctx.arc(q.x, q.y, size / 2, 0, TAU); ctx.fill();
     }
     for (const p of m.points) {
       if (p.dust) continue;
@@ -345,7 +348,7 @@
       ctx.globalAlpha = clamp(p.a * (.75 + q.depth * .16), .07, .95);
       ctx.fillStyle = p.c;
       const size = Math.max(.65, p.s * cam.scale / 320 * q.size);
-      ctx.fillRect(q.x - size / 2, q.y - size / 2, size, size);
+      ctx.beginPath(); ctx.arc(q.x, q.y, size / 2, 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
@@ -406,7 +409,33 @@
   }
   function observationMode(s, r) {
     if (s.observationOverride === 'image' || s.observationOverride === 'structure') return s.observationOverride;
+    if (window.CelestialArt?.get?.(r.artKey || r.name)) return 'structure';
     return window.CelestialMedia?.get?.(r.name) ? 'image' : 'structure';
+  }
+  function reconstructed3D(ctx, s, b, r, m, cam) {
+    const key = r.artKey || r.name, entry = window.CelestialVolume?.get?.(key);
+    if (!entry) return false;
+    const scene = {x: b.x, y: b.y + 28, w: b.w, h: Math.max(1, b.h - 110)};
+    ctx.save(); ctx.beginPath(); ctx.rect(scene.x, scene.y, scene.w, scene.h); ctx.clip();
+    let drawn;
+    if (entry.representation === 'volume') drawn = window.CelestialVolume.draw(ctx, s, scene, r);
+    else {
+      ctx.fillStyle = '#020406'; ctx.fillRect(scene.x, scene.y, scene.w, scene.h);
+      drawn = window.Universe3D?.drawFocused?.(ctx, s, r, scene);
+      s.solidBackend = drawn || null;
+    }
+    if(drawn&&s.galaxyLens){
+      const distance=m.data.sunRadiusLy||26000,diameter=m.data.diameterLy||100000;
+      const sun=window.CelestialVolume.project(key,s,scene,[distance/(diameter/2),0,0]);
+      if(sun){glow(ctx,sun.x,sun.y,4,'#ffcf87');text(ctx,s,scene,'太阳系 · 约26k ly（位置示意）',sun.x+7,sun.y+7,'#ffe1a9');}
+      const center=window.CelestialVolume.project(key,s,scene,[0,0,0]);
+      if(center)text(ctx,s,scene,'银心 · 人马座 A*',center.x+10,center.y-15,'#ffe1a9');
+    }else if(drawn)drawMembers(ctx,s,b,m,cam);
+    ctx.restore();
+    if (!drawn) return false;
+    caption(ctx, s, b, entry.representation === 'volume' ? '三维体积重建 · 深度、厚度与缺测结构为艺术推断' : '三维实体重建 · 真实网格与球面 · 非实测形貌', b.y + b.h - 48);
+    caption(ctx, s, b, s.galaxyLens ? s.galaxyHighEnergy ? '费米气泡 · γ射线伪彩色示意，肉眼不可见' : '银河恒星盘 · 观测约束下重建，非外部实拍' : '拖动查看侧面与背面 · 滚轮缩放 · 成员位置为示意', b.y + b.h - 27);
+    return true;
   }
   function observedPlate(ctx, s, b, r) {
     const image = window.CelestialMedia?.texture?.(r.name);
@@ -426,7 +455,7 @@
     const r = targetFor(s);
     if (!r) return {target: null, model: null, particleCount: 0, memberCount: 0, cacheSize: models.size, projection: null};
     const b = boundsFor(s), m = getModel(r, s, b), cam = camera(s, b, m);
-    return {target: r.name, model: m.type, particleCount: m.points.length, memberCount: m.members.length, cacheSize: models.size, jets:!!m.jets,accretion:!!m.accretion,dormant:!!m.dormant, projection: observationMode(s, r) === 'image' ? {...cam.description, mode: 'observed-plate'} : cam.description};
+    return {target: r.name, model: m.type, particleCount: window.CelestialVolume?.info?.(r.artKey || r.name)?.ready ? 0 : m.points.length, voxelCount: window.CelestialVolume?.get?.(r.artKey || r.name)?.grid?.reduce((a, b) => a * b, 1) || 0, memberCount: m.members.length, cacheSize: models.size, jets:!!m.jets,accretion:!!m.accretion,dormant:!!m.dormant, projection: observationMode(s, r) === 'image' ? {...cam.description, mode: 'observed-plate'} : window.CelestialVolume?.get?.(r.artKey || r.name) ? {...cam.description, mode: window.CelestialVolume.has(r.artKey || r.name) ? 'volume-raymarch' : 'solid-mesh', measuredGeometry: false, geometry: window.CelestialVolume.info(r.artKey || r.name)} : cam.description};
   }
   function draw(ctx, s, t) {
     s.deepHits = []; s.deepLabels = [];
@@ -441,8 +470,9 @@
     ctx.save();
     try {
       ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip();
-      text(ctx, s, b, `${r.name} · ${titles[m.type]}`, b.x + b.w / 2, b.y + 5, '#e5eef5', {center: true, bold: true, fixed: true});
+      text(ctx, s, b, `${s.galaxyLens ? '银河系' : r.name} · ${titles[m.type]}`, b.x + b.w / 2, b.y + 5, '#e5eef5', {center: true, bold: true, fixed: true});
       if (mode === 'image' && observedPlate(ctx, s, b, r)) return;
+      if (mode === 'structure' && reconstructed3D(ctx, s, b, r, m, cam)) return;
       let footerY = b.y + b.h - (b.w < 450 ? 78 : 60);
       footerY = caption(ctx, s, b, status, footerY);
       let detail = '拖动旋转 · 滚轮缩放 · 所有空间关系为示意';

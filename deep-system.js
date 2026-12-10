@@ -31,6 +31,52 @@
     return out;
   }
   const textures = new Map(), plates = new Map();
+  const imageIds = new WeakMap(), failedImages = new WeakMap();
+  let nextImageId = 0, artApi = null, unsubscribeArt = null;
+  function bindArt() {
+    const api = window.CelestialArt;
+    if (api === artApi) return;
+    if (typeof unsubscribeArt === 'function') unsubscribeArt();
+    artApi = api;
+    unsubscribeArt = api?.onChange?.(refreshArt);
+    refreshArt();
+  }
+  function artSource(request) {
+    const api = window.CelestialArt;
+    if (!api) return {signature: 'procedural', image: null};
+    for (const name of [request.name, request.alternate].filter(Boolean)) {
+      const key = api.resolve?.(name, request.parent) || name;
+      if (!api.get?.(key)) continue;
+      const image = api.texture?.(key, request.role);
+      if (!image?.complete || !image.naturalWidth || !image.naturalHeight) continue;
+      const source = image.currentSrc || image.src;
+      if (failedImages.get(image) === source) continue;
+      if (!imageIds.has(image)) imageIds.set(image, ++nextImageId);
+      return {image, signature: JSON.stringify([key, imageIds.get(image), source, image.naturalWidth, image.naturalHeight])};
+    }
+    return {signature: 'procedural', image: null};
+  }
+  function refreshArt() {
+    // Compare individual sources, never flush unrelated plates on a global revision.
+    for (const [key, value] of textures) {
+      if (value.request && artSource(value.request).signature !== value.signature) textures.delete(key);
+    }
+    for (const [key, canvas] of plates) {
+      if (canvas.artRequest && artSource(canvas.artRequest).signature !== canvas.artSignature) plates.delete(key);
+    }
+  }
+  function planetArt(sysName, p) {
+    return {name: p.artKey || `${sysName} ${p.key}`, role: 'surface'};
+  }
+  function invalidatePlanet(owner, signature) {
+    for (const [key, canvas] of plates) {
+      if (canvas.planetOwner === owner && canvas.artSignature !== signature) plates.delete(key);
+    }
+  }
+  function cacheTexture(key, value) {
+    if (textures.size >= 6) textures.delete(textures.keys().next().value);
+    textures.set(key, value); return value;
+  }
   function cachePlate(key,canvas){
     const limit=window.innerWidth<760?4*1024*1024:8*1024*1024;
     let pixels=[...plates.values()].reduce((n,c)=>n+c.width*c.height,0);
@@ -46,11 +92,29 @@
     return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
   }
   function planetTexture(sysName, p) {
-    const key = sysName + '/' + p.key + ':tex';
-    if (textures.has(key)) return textures.get(key);
+    bindArt();
+    const key = sysName + '/' + p.key + ':tex', request = planetArt(sysName, p);
+    let source = artSource(request);
+    const cached = textures.get(key);
+    if (cached?.signature === source.signature) return cached;
+    textures.delete(key);
     const W = window.innerWidth < 760 ? 512 : 1024, H = W >> 1, c = document.createElement('canvas');
     c.width = W; c.height = H;
-    const g = c.getContext('2d'), img = g.createImageData(W, H), data = img.data;
+    const g = c.getContext('2d');
+    if (source.image) {
+      try {
+        g.drawImage(source.image, 0, 0, W, H);
+        const data = g.getImageData(0, 0, W, H).data;
+        return cacheTexture(key, {canvas: c, data, request, signature: source.signature, ai: true});
+      } catch (_) {
+        // A broken/tainted image must not disable inspection or retry every frame.
+        failedImages.set(source.image, source.image.currentSrc || source.image.src);
+        source = artSource(request);
+        // Reset the bitmap as well as its origin-clean flag before procedural rendering.
+        c.width = W;
+      }
+    }
+    const img = g.createImageData(W, H), data = img.data;
     let seed=2166136261;
     for(const ch of sysName+'/'+p.key)seed=Math.imul(seed^ch.charCodeAt(0),16777619);
     seed=seed>>>0;
@@ -102,21 +166,25 @@
       }
     }
     g.putImageData(img, 0, 0);
-    if(textures.size>=6)textures.delete(textures.keys().next().value);
-    textures.set(key, c); return c;
+    return cacheTexture(key, {canvas: c, data, request, signature: source.signature, ai: false});
   }
   function planetPlate(sysName, p, size = 256, phase = 0, latitude = 0) {
-    phase=Math.round(phase/.08)*.08;latitude=Math.round(latitude/.08)*.08;
-    const key = sysName + '/' + p.key + ':' + p.style + ':' + size + ':' + phase + ':' + latitude;
+    bindArt();
+    phase=Math.round((phase ?? 0)/.08)*.08;latitude=Math.round((latitude ?? 0)/.08)*.08;
+    const owner = sysName + '/' + p.key, request = planetArt(sysName, p);
+    invalidatePlanet(owner, artSource(request).signature);
+    const key = owner + ':' + p.style + ':' + size + ':' + phase + ':' + latitude;
     if (plates.has(key)) return plates.get(key);
-    const tex = planetTexture(sysName, p), s = size, c = document.createElement('canvas');
+    const texture = planetTexture(sysName, p), tex = texture.canvas, src = texture.data;
+    invalidatePlanet(owner, texture.signature);
+    const s = size, c = document.createElement('canvas');
     c.width = c.height = s;
+    c.planetOwner = owner; c.artRequest = request; c.artSignature = texture.signature; c.aiTexture = texture.ai;
     const g = c.getContext('2d'), out = g.createImageData(s, s), data = out.data;
-    const tg = tex.getContext('2d'), src = tg.getImageData(0, 0, tex.width, tex.height).data;
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
       const nx = (x + .5) / s * 2 - 1, ny = (y + .5) / s * 2 - 1, d = nx * nx + ny * ny;
       if (d >= 1) continue;
-      const nz = Math.sqrt(1 - d), ry=ny*Math.cos(latitude)+nz*Math.sin(latitude),rz=-ny*Math.sin(latitude)+nz*Math.cos(latitude);
+      const nz = Math.sqrt(1 - d), ry=-ny*Math.cos(latitude)+nz*Math.sin(latitude),rz=ny*Math.sin(latitude)+nz*Math.cos(latitude);
       const lon = Math.atan2(rz, nx)+phase, lat = Math.asin(clamp(ry, -1, 1));
       const u = (((lon / TAU + .5) % 1 + 1) % 1) * (tex.width - 1), v = (.5 - lat / Math.PI) * (tex.height - 1);
       const si = (Math.floor(v) * tex.width + Math.floor(u)) * 4;
@@ -130,33 +198,6 @@
       data[idx + 1] = clamp(src[si + 1] * light + spec * .84 + rimTint[1] * rim * .20, 0, 255);
       data[idx + 2] = clamp(src[si + 2] * light + spec + rimTint[2] * rim * .20, 0, 255);
       data[idx + 3] = 255 * clamp((1 - Math.sqrt(d)) * s * .48 + .50, 0, 1);
-    }
-    g.putImageData(out, 0, 0);
-    return cachePlate(key,c);
-  }
-  function starPlate(sys) {
-    const key = 'star/' + sys.star.name;
-    if (plates.has(key)) return plates.get(key);
-    const size = 512, c = document.createElement('canvas');
-    c.width = c.height = size;
-    const g = c.getContext('2d'), out = g.createImageData(size, size), data = out.data;
-    const rgb = colorRgb(sys.star.color || '#e97854');
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const nx = (x + .5) / size * 2 - 1, ny = (y + .5) / size * 2 - 1, d = nx * nx + ny * ny;
-      if (d >= 1) continue;
-      const nz = Math.sqrt(1 - d), lon = Math.atan2(nz, nx), lat = Math.asin(clamp(ny, -1, 1));
-      const co = Math.cos(lon), si = Math.sin(lon);
-      const gran = fbm(co * 8 + 2, si * 8 + lat * 7, 4411) * .50 + noise2(co * 31, si * 31 + lat * 23, 4423) * .30 + noise2(co * 93, si * 93 + lat * 61, 4427) * .20;
-      const spot = fbm(co * 3.1 + 1, si * 3.1 + lat * 4.2, 4431);
-      const facula = noise2(co * 57 + 4, si * 57 + lat * 43, 4437);
-      const limb = .44 + .56 * Math.pow(nz, .38);
-      const hot = gran > .61 ? (gran - .61) * 2.6 : 0, dark = spot < .29 ? (.29 - spot) * 2.8 : 0;
-      const bright = facula > .78 ? (facula - .78) * .55 : 0;
-      const idx = (y * size + x) * 4;
-      data[idx] = clamp((rgb[0] * (.58 + gran * .58 + hot * .30 + bright)) * limb * (1 - dark * .45), 0, 255);
-      data[idx + 1] = clamp((rgb[1] * (.48 + gran * .62 + hot * .32 + bright)) * limb * (1 - dark * .48), 0, 255);
-      data[idx + 2] = clamp((rgb[2] * (.38 + gran * .60 + hot * .36 + bright)) * limb * (1 - dark * .42), 0, 255);
-      data[idx + 3] = 255 * clamp((1 - Math.sqrt(d)) * size * .5 + .5, 0, 1);
     }
     g.putImageData(out, 0, 0);
     return cachePlate(key,c);
@@ -182,9 +223,10 @@
     s.deepHits = []; s.deepLabels = [];
     if (Number.isInteger(s.deepSelection) && sys.planets[s.deepSelection]) {
       const p = sys.planets[s.deepSelection], radius = Math.min(w, h) * .34 * clamp(zoom,.55,4);
-      ctx.drawImage(planetPlate(name, p, 1024,s.yaw,s.pitch-1.22), cx - radius, cy0 - radius, radius * 2, radius * 2);
+      const plate = planetPlate(name, p, 1024, yaw, pitch - 1.22);
+      ctx.drawImage(plate, cx - radius, cy0 - radius, radius * 2, radius * 2);
       label(ctx, w<560?`${name} ${p.key}`:`${name} ${p.key} · ${p.type}`, cx, cy0 + radius + 20, '#ffd39b', '600 14px system-ui', 'center');
-      label(ctx, '艺术家构想 · 地表与大气未被直接成像', cx, bounds.y + h - 6, '#9fb8c5', '12px system-ui', 'center');
+      label(ctx, `${plate.aiTexture ? 'AI 艺术纹理' : '艺术家构想'} · 地表与大气未被直接成像`, cx, bounds.y + h - 6, '#9fb8c5', '12px system-ui', 'center');
       return;
     }
     const project = (x, y, z) => {
@@ -222,10 +264,14 @@
     ctx.restore();
     const core = project(0, 0, 0), starR = Math.max(22, Math.min(w, h) * .045);
     const glow = ctx.createRadialGradient(core.x, core.y, 0, core.x, core.y, starR * 4.4);
-    glow.addColorStop(0, 'rgba(255,214,178,.94)'); glow.addColorStop(.15, 'rgba(244,126,84,.55)');
-    glow.addColorStop(.5, 'rgba(191,48,38,.17)'); glow.addColorStop(1, 'rgba(82,10,16,0)');
+    const starRgb = colorRgb(sys.star.color || '#ffe0a3'), starTint = alpha => `rgba(${starRgb.join(',')},${alpha})`;
+    glow.addColorStop(0, starTint(.94)); glow.addColorStop(.15, starTint(.55));
+    glow.addColorStop(.5, starTint(.17)); glow.addColorStop(1, starTint(0));
     ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(core.x, core.y, starR * 4.4, 0, TAU); ctx.fill();
-    ctx.drawImage(starPlate(sys), core.x - starR, core.y - starR, starR * 2, starR * 2);
+    // Isolated solid rendering composites source-over; it must not erase orbits.
+    window.Universe3D?.drawFocused(ctx, {...s, deepZoom: 1},
+      {name, kind: 'star', color: sys.star.color, spectral: sys.star.spectral},
+      {x: core.x - starR, y: core.y - starR, w: starR * 2, h: starR * 2, padding: 0}, t);
     // Prominences.
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
     for (const [az, w0, h0] of [[-.55, .11, .20], [2.75, .13, .17], [1.65, .07, .10]]) {
@@ -240,13 +286,16 @@
     ctx.restore();
     label(ctx, `${sys.star.name || name} · ${sys.star.spectral || '恒星'} · ${sys.distanceLy || ''} 光年`, core.x - 108, core.y + starR + 24, 'rgba(255,196,150,.92)', '12px system-ui');
     const occupied = [];
+    let aiPlanets = 0;
     for (const [pi, p] of sys.planets.entries()) {
       if(!Number.isFinite(orbitOf(p)))continue;
       const r = rr(orbitOf(p)), a = (p.phase ?? pi * .9) + t * .30 / Math.sqrt(Math.max(1, p.days || p.proposed?.days || 30));
       const q = project(Math.cos(a) * r, 0, Math.sin(a) * r);
       const pr = clamp(9 + 7 * Math.log2((p.radiusEarth || 1) + .2), 9, 24) * Math.min(1.35, zoom);
       if (p.hz) { ctx.save(); ctx.strokeStyle = 'rgba(137,220,190,.42)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(q.x, q.y, pr + 2, 0, TAU); ctx.stroke(); ctx.restore(); }
-      ctx.drawImage(planetPlate(name, p), q.x - pr, q.y - pr, pr * 2, pr * 2);
+      const plate = planetPlate(name, p);
+      if (plate.aiTexture) aiPlanets++;
+      ctx.drawImage(plate, q.x - pr, q.y - pr, pr * 2, pr * 2);
       s.deepHits.push({x0: q.x - Math.max(pr, 16), y0: q.y - Math.max(pr, 16), x1: q.x + Math.max(pr, 16), y1: q.y + Math.max(pr, 16), planetIndex: pi});
       const side = q.x >= core.x ? 1 : -1, lx = q.x + side * (pr + 18);
       let ly = q.y - 2;
@@ -262,7 +311,8 @@
       s.deepLabels.push({x: side < 0 ? tx - tw : tx, y: ly - 7, w: tw, h: 14, text});
     }
     if (hz) label(ctx, '宜居带', project(Math.cos(-1.0) * hzOut, 0, Math.sin(-1.0) * hzOut).x + 10, project(Math.cos(-1.0) * hzOut, 0, Math.sin(-1.0) * hzOut).y - 10, 'rgba(155,224,181,.88)', '12px system-ui');
-    label(ctx, w<560?`${sys.planets.length} 颗行星 · 距离/尺寸压缩 · 艺术家构想`:`${sys.planets.length} 颗行星 · 轨道距离压缩 · 未测半径用示意尺寸 · 艺术家构想`, cx, bounds.y + h - 8, '#9fb8c5', '12px system-ui', 'center');
+    const artLabel = aiPlanets ? `${aiPlanets} 颗使用 AI 艺术纹理 · 非地表观测` : '艺术家构想';
+    label(ctx, w<560?`${sys.planets.length} 颗行星 · 距离/尺寸压缩 · ${artLabel}`:`${sys.planets.length} 颗行星 · 轨道距离压缩 · 未测半径用示意尺寸 · ${artLabel}`, cx, bounds.y + h - 8, '#9fb8c5', '12px system-ui', 'center');
   }
   function info(s) {
     const name = window.Cosmos?.route?.[s.body]?.name, sys = window.DeepData?.systems?.[name];
@@ -270,10 +320,12 @@
   }
   function drawObject(ctx,s){
     const record=s.deepObject,b=s.deepBounds||{x:0,y:80,w:s.w,h:s.h-160};
-    const p={key:record.name,style:record.style||'desert',palette:record.palette||['#303840','#64717e','#a5b0b5','#e3e8e7']};
+    const p={key:record.name,artKey:record.artKey||record.name,style:record.style||'desert',palette:record.palette||['#303840','#64717e','#a5b0b5','#e3e8e7']};
     const radius=Math.min(b.w,b.h)*.33*(s.deepZoom||1);
-    ctx.drawImage(planetPlate(record.name,p,1024,s.yaw,s.pitch-1.1),b.x+b.w/2-radius,b.y+b.h/2-radius,radius*2,radius*2);
+    const plate=planetPlate(record.name,p,1024,s.yaw,(s.pitch??1.1)-1.1);
+    ctx.drawImage(plate,b.x+b.w/2-radius,b.y+b.h/2-radius,radius*2,radius*2);
     label(ctx,record.name,b.x+b.w/2,b.y+b.h-22,'#d7e4e9','600 14px system-ui','center');
+    label(ctx,`${plate.aiTexture?'AI 艺术纹理':'艺术家构想'} · 地表与大气未被直接成像`,b.x+b.w/2,b.y+b.h-6,'#9fb8c5','12px system-ui','center');
   }
   window.DeepSystem = {has, draw, info, drawObject};
 })();

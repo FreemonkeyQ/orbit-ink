@@ -2,10 +2,25 @@
 // supplied by the chart are relative to the camera target, in focus-plane pixels.
 (() => {
   'use strict';
-  const TAU=Math.PI*2, geometries=new Map(),images={},failed=new Set();
+  const TAU=Math.PI*2, geometries=new Map(),images={},failed=new WeakSet();
   const textures=['earth-clouds-baked.jpg','moon-map.jpg',null,'mars-hd-map.jpg','venus-map.jpg','mercury-map.jpg',null,null,null,'jupiter-hd-map.jpg','saturn-hd-map.jpg','uranus-map.jpg','neptune-map.jpg','pluto-map.jpg'];
   for(const [i,file] of textures.entries()){
     if(file){const im=new Image();im.onload=()=>images[i]=im;im.src='assets/'+file;}
+  }
+  const originalNames=['地球','月球',null,'火星','金星','水星',null,null,null,'木星','土星','天王星','海王星','冥王星'];
+  let catalogRoute=null,catalogNames=new Map();
+  function artName(o){
+    const route=window.Cosmos?.route;
+    if(route!==catalogRoute){catalogRoute=route;catalogNames=new Map((route||[]).map(body=>[body.artId,body.name]));}
+    const name=o.artKey||o.name||catalogNames.get(o.id)||originalNames[o.id]||(o.id===28?'太阳':null);
+    return name?(window.CelestialArt?.resolve?.(name,o.parent?.name||o.parent)||name):null;
+  }
+  function generatedImage(o,role){const name=artName(o);return name?window.CelestialArt?.texture?.(name,role)||null:null;}
+  function surfaceImage(o){return o.kind===0?generatedImage(o,'surface')||images[o.id]||null:null;}
+  function starColor(record){
+    if(record.color)return tint(record.color);
+    const spectral=String(record.spectral||record.spectralType||'').trim().toUpperCase();
+    return tint(({O:'#9bbcff',B:'#b4ceff',A:'#dce7ff',F:'#fff0d4',G:'#ffe0a3',K:'#ffbd80',M:'#ff8c66'})[spectral[0]]||'#ffe0a3');
   }
   const unit=v=>{const n=Math.hypot(...v)||1;return v.map(x=>x/n);};
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -87,18 +102,138 @@
   function prism(g,cx,cy,cz,hx,hy,hz,color){
     const v=[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]].map(([x,y,z])=>[cx+x,cy+y,cz+z]);
     const faces=[[0,1,2],[0,2,3],[4,6,5],[4,7,6],[0,4,5],[0,5,1],[1,5,6],[1,6,2],[2,6,7],[2,7,3],[3,7,4],[3,4,0]];
-    for(const [a,b,c] of faces)triangle(g,v[a],v[b],v[c],color);
+    for(const [a,b,c] of faces)triangle(g,v[a],v[c],v[b],color);
   }
-  function probeMesh(){
-    return geo('probe',()=>{
-      const g=empty();
-      prism(g,0,0,0,.15,.10,.12,[.74,.70,.58]);
-      prism(g,-.38,0,0,.26,.018,.13,[.17,.30,.45]);
-      prism(g,.38,0,0,.26,.018,.13,[.17,.30,.45]);
-      prism(g,0,.19,.06,.10,.014,.10,[.82,.87,.88]);
+  const materials={gold:[.83,.63,.25],pale:[.87,.89,.86],panel:[.07,.19,.39],frame:[.43,.48,.52],dark:[.12,.14,.16]};
+  // Closed axial solids: both end caps and every side have actual triangles.
+  function cylinder(g,a,b,r,color,segments=24,endRadius=r){
+    const axis=unit(b.map((v,i)=>v-a[i])),u=unit(cross(axis,Math.abs(axis[1])<.9?[0,1,0]:[1,0,0])),v=cross(axis,u);
+    const at=(p,r,t)=>p.map((x,k)=>x+r*(u[k]*Math.cos(t)+v[k]*Math.sin(t)));
+    for(let i=0;i<segments;i++){
+      const t=i/segments*TAU,t1=(i+1)/segments*TAU,A=at(a,r,t),B=at(a,r,t1),C=at(b,endRadius,t),D=at(b,endRadius,t1);
+      triangle(g,A,B,D,color);triangle(g,A,D,C,color);
+      triangle(g,a,B,A,color);triangle(g,b,C,D,color);
+    }
+  }
+  const boom=(g,a,b,r=.018)=>cylinder(g,a,b,r,materials.frame,10);
+  function dish(g,center,r,depth){
+    // A paraboloid SHELL, not a disk: concave face, offset convex back and rim.
+    const rings=10,segments=48,thickness=r*.045;
+    const at=(j,i,back=false)=>{const q=j/rings,t=i/segments*TAU;return [center[0]+r*q*Math.cos(t),center[1]+r*q*Math.sin(t),center[2]+depth*q*q-(back?thickness:0)];};
+    for(let j=0;j<rings;j++)for(let i=0;i<segments;i++)for(const back of [false,true]){
+      const a=at(j,i,back),b=at(j+1,i,back),c=at(j+1,i+1,back),d=at(j,i+1,back),col=back?materials.frame:materials.pale;
+      if(back){triangle(g,a,c,b,col);if(j)triangle(g,a,d,c,col);}
+      else{triangle(g,a,b,c,col);if(j)triangle(g,a,c,d,col);}
+    }
+    for(let i=0;i<segments;i++){
+      const a=at(rings,i),b=at(rings,i+1),c=at(rings,i+1,true),d=at(rings,i,true);
+      triangle(g,a,c,b,materials.pale);triangle(g,a,d,c,materials.pale);
+    }
+    const feed=[center[0],center[1],center[2]+depth+r*.42];
+    cylinder(g,feed,feed.map((v,i)=>v+(i===2?r*.12:0)),r*.055,materials.pale,12);
+    for(let i=0;i<3;i++)boom(g,at(rings,i*segments/3),feed,r*.012);
+  }
+  function solarWing(g,start,length,width,angle=0,sections=4){
+    const wing=empty();
+    // Metal frame, blue cells on the front and a distinct structural back.
+    prism(wing,start+length/2,0,0,length/2,width/2,.025,materials.frame);
+    for(let i=0;i<sections;i++)prism(wing,start+length*(i+.5)/sections,0,.028,length/sections*.475,width*.46,.008,materials.panel);
+    for(let i=0;i<wing.positions.length;i+=3){
+      const x=wing.positions[i],y=wing.positions[i+1];wing.positions[i]=x*Math.cos(angle)-y*Math.sin(angle);wing.positions[i+1]=x*Math.sin(angle)+y*Math.cos(angle);
+      const nx=wing.normals[i],ny=wing.normals[i+1];wing.normals[i]=nx*Math.cos(angle)-ny*Math.sin(angle);wing.normals[i+1]=nx*Math.sin(angle)+ny*Math.cos(angle);
+    }
+    for(const key of ['positions','normals','colors','uvs'])g[key].push(...wing[key]);
+    g.hardware.solarWings++;
+  }
+  function rtg(g,a,b,r=.11){
+    cylinder(g,a,b,r,materials.dark,20);g.hardware.rtgs++;
+    for(let i=1;i<=7;i++){
+      const p=a.map((v,k)=>v+(b[k]-v)*i/8),q=p.map((v,k)=>v+(b[k]-a[k])*.025);
+      cylinder(g,p,q,r*1.27,materials.frame,20);
+    }
+  }
+  function probeFamily(name){
+    const n=String(name).toLowerCase();
+    for(const [family,re] of [['juno',/juno|朱诺/],['parker',/parker|帕克/],['bepi',/bepi|贝皮/],['change',/chang|嫦娥/],['tianwen',/tianwen|天问/],['hayabusa',/hayabusa|隼鸟/],['rosetta',/rosetta|罗塞塔/],['cassini',/cassini|卡西尼/],['newhorizons',/new\s*horizons|新视野/],['voyager',/voyager|旅行者/],['pioneer',/pioneer|先驱者|先锋/]])if(re.test(n))return family;
+    return 'generic';
+  }
+  function probeMesh(name){
+    const family=probeFamily(name);
+    return geo('probe/'+family,()=>{
+      const g=empty(),{gold,pale,frame}=materials;
+      g.hardware={family,solarWings:0,rtgs:0};
+      const bus=(x,y,z,hx,hy,hz)=>prism(g,x,y,z,hx,hy,hz,gold);
+      if(family==='juno'){
+        cylinder(g,[0,0,-.18],[0,0,.18],.28,gold,6);
+        for(let i=0;i<3;i++)solarWing(g,.30,1.55,.37,i*TAU/3,4);
+        dish(g,[0,0,.22],.24,.075);
+      }else if(family==='parker'){
+        bus(0,0,-.12,.20,.20,.30);
+        cylinder(g,[0,0,.22],[0,0,.34],.43,pale,64);
+        solarWing(g,.24,.48,.22,0,2);solarWing(g,.24,.48,.22,Math.PI,2);
+        for(const x of [-.16,.16])boom(g,[x,0,-.4],[x,-.45,-.72],.014);
+      }else if(family==='bepi'){
+        bus(0,0,-.30,.27,.23,.26);bus(0,0,.16,.22,.20,.18);
+        cylinder(g,[0,0,.36],[0,0,.60],.25,frame,8);
+        solarWing(g,.32,1.65,.40,0,5);solarWing(g,.32,1.65,.40,Math.PI,5);
+        dish(g,[.14,0,.64],.20,.065);
+      }else if(['change','tianwen','hayabusa','rosetta','generic'].includes(family)){
+        bus(0,0,0,.25,.23,.24);
+        const length=family==='rosetta'?1.85:family==='tianwen'?1.12:.90,width=family==='rosetta'?.70:.38;
+        solarWing(g,.30,length,width,0,family==='rosetta'?5:3);solarWing(g,.30,length,width,Math.PI,family==='rosetta'?5:3);
+        dish(g,[0,.03,.28],family==='tianwen'?.32:.23,.10);
+        if(family==='change'){
+          // Return capsule atop the orbiter and sampling hardware below it.
+          cylinder(g,[0,-.09,.47],[0,-.09,.66],.16,pale,32,.09);
+          boom(g,[.16,-.16,-.24],[.30,-.38,-.56],.022);
+          cylinder(g,[.30,-.38,-.56],[.30,-.38,-.67],.05,frame,12);
+        }
+        if(family==='hayabusa')cylinder(g,[0,0,-.24],[0,0,-.63],.06,frame,16,.10);
+        if(family==='rosetta'){
+          bus(.12,-.35,-.04,.10,.09,.09);g.hardware.lander='Philae';
+          for(let i=0;i<3;i++){const a=i*TAU/3;boom(g,[.12,-.35,-.12],[.12+.22*Math.cos(a),-.35+.22*Math.sin(a),-.25],.012);}
+        }
+      }else if(family==='cassini'){
+        cylinder(g,[0,0,-.68],[0,0,.30],.24,gold,12);
+        bus(0,0,-.53,.28,.24,.18);dish(g,[0,0,.35],.49,.15);
+        for(let i=0;i<3;i++){const a=i*TAU/3,x=.36*Math.cos(a),y=.36*Math.sin(a);boom(g,[0,0,-.40],[x,y,-.50]);rtg(g,[x,y,-.60],[x,y,-.25],.085);}
+        cylinder(g,[0,-.29,-.02],[0,-.45,-.02],.22,pale,32,.17);g.hardware.lander='Huygens';
+        boom(g,[.18,0,-.50],[.78,0,-.88],.017);
+      }else if(family==='newhorizons'){
+        // The compact triangular bus is a closed triangular prism.
+        const a=[[-.38,-.25],[.38,-.25],[.25,.34]],lo=a.map(p=>[...p,-.18]),hi=a.map(p=>[...p,.18]);
+        triangle(g,...hi,gold);triangle(g,lo[0],lo[2],lo[1],gold);
+        for(let i=0;i<3;i++){const j=(i+1)%3;triangle(g,lo[i],lo[j],hi[j],gold);triangle(g,lo[i],hi[j],hi[i],gold);}
+        dish(g,[0,0,.22],.43,.13);boom(g,[-.30,0,-.06],[-.58,0,-.06]);rtg(g,[-.65,-.23,-.06],[-.65,.23,-.06],.12);
+      }else if(family==='voyager'){
+        cylinder(g,[0,0,-.31],[0,0,-.09],.28,gold,10);dish(g,[0,0,0],.60,.19);
+        boom(g,[-.20,0,-.23],[-1.05,0,-.32],.025);
+        for(let i=0;i<3;i++)rtg(g,[-.91-i*.20,0,-.32],[-1.08-i*.20,0,-.32],.10);
+        boom(g,[.22,0,-.24],[1.05,.22,-.30],.018);bus(1.05,.22,-.30,.13,.10,.10);
+        boom(g,[.12,.16,-.20],[.25,1.72,-.55],.011);
+        for(const sign of [-1,1])boom(g,[0,0,-.20],[sign*.90,-1.12,-.24],.008);
+      }else if(family==='pioneer'){
+        cylinder(g,[0,0,-.34],[0,0,-.10],.26,gold,6);dish(g,[0,0,0],.55,.17);
+        for(const sign of [-1,1]){
+          boom(g,[sign*.20,0,-.27],[sign*.97,0,-.36],.022);
+          for(const y of [-.14,.14])rtg(g,[sign*.97,y,-.48],[sign*.97,y,-.24],.08);
+        }
+        boom(g,[0,.17,-.24],[.10,1.35,-.45],.012);
+      }
+      // Keep each factual model centered and inside a unit bounding sphere.
+      const box=geometryBounds(g),mid=box.min.map((v,k)=>(v+box.max[k])/2);
+      let radius=0;
+      for(let i=0;i<g.positions.length;i+=3)radius=Math.max(radius,Math.hypot(...g.positions.slice(i,i+3).map((v,k)=>v-mid[k])));
+      for(let i=0;i<g.positions.length;i++)g.positions[i]=(g.positions[i]-mid[i%3])/radius;
       return g;
     });
   }
+  function geometryBounds(g){
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<g.positions.length;i++){const k=i%3;min[k]=Math.min(min[k],g.positions[i]);max[k]=Math.max(max[k],g.positions[i]);}
+    return {min,max,extent:max.map((v,k)=>v-min[k])};
+  }
+  function meshInfo(name){const g=probeMesh(name);return {triangles:g.positions.length/9,...geometryBounds(g),...g.hardware};}
   function kindOf(id){
     if(id===28||(id>=17&&id<=18))return 'star';
     if(id===19)return 'nebula';
@@ -129,6 +264,7 @@
     vec3 n=normalize(vn);float l=dot(n,normalize(vec3(-.60,-.59,.66)));
     float diffuse=.125+.91*max(l,0.);vec3 color=base*vcolor;
     if(worldId==28. && kind<.5){
+      if(texMode>.5){gl_FragColor=vec4(texture2D(atlas,vt).rgb*(.77+.23*pow(abs(n.z),.4)),alpha);return;}
       float granules=noise(vlocal*100.)*.49+noise(vlocal*34.)*.37+noise(vlocal*9.)*.14;
       float exposure=.77+.23*pow(abs(n.z),.4);
       gl_FragColor=vec4(mix(vec3(1.,.43,.12),vec3(1.,.86,.48),granules)*exposure,alpha);return;
@@ -141,7 +277,7 @@
        if(worldId==9.){float spot=length((vt-vec2(.69,.42))*vec2(16.,32.));color=mix(vec3(.80,.37,.21)*(1.+.10*cos(spot*26.)),color,smoothstep(.64,1.,spot));}
       }else color*=.58+.55*n1+.19*n2+.13*n3;
     }
-    if(kind>1.5){gl_FragColor=vec4(color*1.13,alpha);return;}
+    if(kind>1.5){float granules=.88+.12*noise(vlocal*65.);float limb=.66+.34*pow(abs(n.z),.38);gl_FragColor=vec4(color*granules*limb,alpha);return;}
     if(kind>.5)diffuse=.46+.56*abs(l);
     color*=pow(diffuse,.78);
     if(worldId==0.)color+=vec3(.08,.35,.77)*pow(1.-abs(n.z),3.8)*(.30+.70*max(0.,l));
@@ -174,20 +310,21 @@
       for(const [a,b,c,col] of [[nose,wing,top,[.94,.91,.84]],[nose,top,far,[.77,.86,.89]],[top,wing,aft,[.97,.41,.08]],[top,aft,far,[.8,.4,.15]]])triangle(g,a,b,c,col);
       return g;});
   }
-  function objects(items){
+  function objects(items,s){
     const list=[];
     for(const o of items){
       if(o.ship){list.push({...o,g:shipMesh(o.ship),kind:1,id:-1,color:[1,1,1],art:o.ship.artUrl});continue;}
-      const kind=o.kind||kindOf(o.id),shape=o.shape||'',rgb=tint(o.color);
+      const kind=o.kind||kindOf(o.id),shape=o.shape||'',rgb=tint(o.color||'#a5b0b5');
       if(kind==='blackhole'){
         list.push({...o,g:sphere(),kind:0,color:[.015,.017,.025]});
         list.push({...o,g:geo('formation'+o.id,()=>formation(o.id,o.color,kind,shape)),kind:3,color:[1,1,1]});
       }else if(kind==='probe'){
-        list.push({...o,g:probeMesh(),kind:1,color:rgb});
+        list.push({...o,g:probeMesh(o.name||artName(o)),kind:1,color:[1,1,1]});
       }else if(['nebula','galaxy','cluster','quasar','region','belt','comet'].includes(kind)){
         list.push({...o,g:geo('formation'+o.id,()=>formation(o.id,o.color,kind,shape)),kind:kind==='belt'?1:3,color:[1,1,1]});
       }else{
-        list.push({...o,g:sphere(),kind:kind==='star'&&o.id!==28?2:0,color:(o.id===0||o.id===1)?[1,1,1]:rgb});
+        const emissive=(kind==='star'||kind==='neutronstar')&&o.id!==28;
+        list.push({...o,g:sphere(),kind:emissive?2:0,color:emissive?starColor(o):(o.id===0||o.id===1)?[1,1,1]:rgb});
         if(o.id===10)list.push({...o,g:geo('ring',rings),kind:1,color:[1,1,1]});
       }
     }return list;
@@ -207,17 +344,18 @@
     r.buffers.set(g,b);return b;
   }
   function gpuTexture(r,im){
-    if(!im||failed.has(im.src))return null;
-    if(r.maps.has(im))return r.maps.get(im);
+    if(!im||failed.has(im))return null;
+    if(r.maps.has(im)){const tex=r.maps.get(im);r.maps.delete(im);r.maps.set(im,tex);return tex;}
     const gl=r.gl,t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-    try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);}catch{failed.add(im.src);gl.deleteTexture(t);return null;}
+    try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);}catch{failed.add(im);gl.deleteTexture(t);return null;}
     for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
     for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);
+    while(r.maps.size>=24){const oldest=r.maps.keys().next().value;gl.deleteTexture(r.maps.get(oldest));r.maps.delete(oldest);}
     r.maps.set(im,t);return t;
   }
   function artImage(r,url){
     if(!url)return null;
-    if(!r.art.has(url)){const im=new Image();im.src=url;r.art.set(url,im);}
+    if(!r.art.has(url)){while(r.art.size>=24)r.art.delete(r.art.keys().next().value);const im=new Image();im.src=url;r.art.set(url,im);}
     const im=r.art.get(url);return im.complete&&im.naturalWidth?im:null;
   }
   function drawGPU(c,s,r,list){
@@ -228,19 +366,19 @@
     gl.uniform1f(u.focal,s.focal);gl.uniform1f(u.dpr,dpr);gl.uniform2f(u.viewport,s.w,s.h);gl.uniform2f(u.origin,s.ox,s.oy);
     // Share one depth attachment across surfaces, rings, flight meshes and nebula particles.
     const active=new Set();
-    list.sort((o,p)=>(o.kind===3)-(p.kind===3));
+    list.sort((o,p)=>(o.kind>=3)-(p.kind>=3)||(o.kind>=3?o.p[2]-p.p[2]:0));
     for(const o of list){
       const b=createBuffers(r,o.g);active.add(o.g);
       for(const [key,len] of [['pos',3],['col',3],['norm',3],['uv',2]]){
         if(b[key]){gl.bindBuffer(gl.ARRAY_BUFFER,b[key]);gl.enableVertexAttribArray(a[key]);gl.vertexAttribPointer(a[key],len,gl.FLOAT,false,0,0);}
         else{gl.disableVertexAttribArray(a[key]);if(key==='uv')gl.vertexAttrib2f(a[key],-1,-1);else gl.vertexAttrib3f(a[key],1,1,1);}
       }
-      const im=o.art?artImage(r,o.art):o.kind===0?images[o.id]:null;
-      const tex=gpuTexture(r,im);
+      const im=o.art?artImage(r,o.art):surfaceImage(o);
+      const tex=gpuTexture(r,im)||(o.kind===0?gpuTexture(r,images[o.id]):null);
       gl.bindTexture(gl.TEXTURE_2D,tex||r.white);gl.uniform1f(u.texMode,tex?1:0);gl.uniform1i(u.atlas,0);
       gl.uniformMatrix3fv(u.basis,false,matrix(o.m));gl.uniform3fv(u.center,o.p);gl.uniform1f(u.radius,o.r);
-      gl.uniform1f(u.kind,o.kind);gl.uniform1f(u.worldId,o.id);gl.uniform1f(u.alpha,o.alpha??1);gl.uniform3fv(u.base,o.color);
-      if(o.kind===3){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);}
+      gl.uniform1f(u.kind,o.kind);gl.uniform1f(u.worldId,o.id);gl.uniform1f(u.alpha,o.alpha??1);gl.uniform3fv(u.base,tex&&(o.kind===0||o.kind===2)?[1,1,1]:o.color);
+      if(o.kind>=3){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);}
       else {gl.disable(gl.BLEND);gl.depthMask(true);}
       gl.drawArrays(o.kind===3?gl.POINTS:gl.TRIANGLES,0,b.count);
     }
@@ -249,12 +387,15 @@
     if(r.buffers.size>active.size+40){for(const [g,b] of r.buffers)if(!active.has(g)){for(const k of ['pos','norm','col','uv'])if(b[k])gl.deleteBuffer(b[k]);r.buffers.delete(g);}}
     c.drawImage(element,0,0,s.w,s.h);
   }
-  const sampled=new WeakMap(),sphereCache=new Map();
+  const sampled=new Map(),sphereCache=new Map(),imageIds=new WeakMap();
+  let nextImageId=1;
+  function imageId(image){if(!image)return 0;if(!imageIds.has(image))imageIds.set(image,nextImageId++);return imageIds.get(image);}
   function imageSamples(im){
-    if(!im)return null;if(sampled.has(im))return sampled.get(im);
+    if(!im)return null;if(sampled.has(im)){const data=sampled.get(im);sampled.delete(im);sampled.set(im,data);return data;}
     const tile=document.createElement('canvas');tile.width=Math.min(1400,im.naturalWidth);tile.height=Math.round(tile.width*im.naturalHeight/im.naturalWidth);
     const ctx=tile.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0,tile.width,tile.height);
     let data=null;try{data=ctx.getImageData(0,0,tile.width,tile.height);}catch{/* file: images may only be drawn, not read */}
+    while(sampled.size>=8)sampled.delete(sampled.keys().next().value);
     sampled.set(im,data);return data;
   }
   // For a file: origin that forbids pixel reads, project each texture triangle
@@ -277,13 +418,16 @@
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
       const a=sample(i,j),b=sample(i+1,j),c=sample(i,j+1),d=sample(i+1,j+1);patch(a,b,c);patch(b,d,c);
     }
+    if(o.kind===2)return;
     ctx.globalCompositeOperation='source-atop';
-    const light=ctx.createLinearGradient(0,0,size,size*.8);light.addColorStop(0,'#10243c00');light.addColorStop(.45,'#0a192a14');light.addColorStop(.75,'#041221bd');light.addColorStop(1,'#020812e3');
+    const light=o.id===28?ctx.createRadialGradient(r,r,0,r,r,r):ctx.createLinearGradient(0,0,size,size*.8);
+    if(o.id===28){light.addColorStop(0,'#00000000');light.addColorStop(.7,'#00000008');light.addColorStop(1,'#0000003b');}
+    else{light.addColorStop(0,'#10243c00');light.addColorStop(.45,'#0a192a14');light.addColorStop(.75,'#041221bd');light.addColorStop(1,'#020812e3');}
     ctx.fillStyle=light;ctx.fillRect(0,0,size,size);ctx.globalCompositeOperation='source-over';
   }
   function softSphere(o,pixels){
-    const size=pixels<25?40:pixels<110?128:320,im=o.kind===0?images[o.id]:null;
-    const signature=o.id+'/'+size+'/'+(im?1:0)+'/'+o.m.flat().map(v=>Math.round(v*26)).join(',');
+    const size=pixels<25?40:pixels<110?128:320,im=surfaceImage(o);
+    const signature=artName(o)+'/'+o.id+'/'+o.kind+'/'+o.color.join(',')+'/'+size+'/'+imageId(im)+'/'+o.m.flat().map(v=>Math.round(v*26)).join(',');
     if(sphereCache.has(signature))return sphereCache.get(signature);
     const tile=document.createElement('canvas');tile.width=tile.height=size;const ctx=tile.getContext('2d');
     const data=imageSamples(im);
@@ -296,12 +440,12 @@
         const nz=Math.sqrt(t),m=o.m;
         const qx=m[0][0]*nx+m[1][0]*ny+m[2][0]*nz,qy=m[0][1]*nx+m[1][1]*ny+m[2][1]*nz,qz=m[0][2]*nx+m[1][2]*ny+m[2][2]*nz;
         const u=(Math.atan2(qz,qx)/TAU+1)%1,v=.5-Math.asin(Math.max(-1,Math.min(1,qy)))/Math.PI;
-        const exposure=o.kind===2?1:.17+.95*Math.max(0,-nx*.56-ny*.49+nz*.68);
+        const exposure=o.id===28?.77+.23*nz**.4:o.kind===2?.66+.34*nz**.38:.17+.95*Math.max(0,-nx*.56-ny*.49+nz*.68);
         const grain=band?.9+.11*Math.sin(qy*61+Math.sin(qz*15))+.08*Math.sin(qy*27):
           .8+.15*Math.sin(qx*14+Math.sin(qy*13)*2)+.09*Math.sin(qz*29+qy*31);
         const src=data?(Math.min(data.height-1,Math.floor(v*data.height))*data.width+Math.floor(u*data.width))*4:0;
         const i=(y*size+x)*4;
-        if(o.id===28){
+        if(o.id===28&&!data){
           const cell=.52+.15*Math.sin(qx*79+Math.sin(qy*94)*1.7)+.13*Math.sin(qz*164-qy*71)+.12*Math.cos(qx*22+qz*19);
           const limb=.77+.23*nz**.4;
           pix[i]=255*limb;pix[i+1]=(113+103*cell)*limb;pix[i+2]=(30+92*cell)*limb;
@@ -309,10 +453,46 @@
         pix[i+3]=Math.min(255,t*r*255);
       }ctx.putImageData(buf,0,0);
     }
-    if(sphereCache.size>64)sphereCache.delete(sphereCache.keys().next().value);
+    if(sphereCache.size>=64)sphereCache.delete(sphereCache.keys().next().value);
     sphereCache.set(signature,tile);return tile;
   }
+  const solidTiles=new WeakMap();
+  function drawSolidSoftware(c,s,list){
+    // Rasterize the SAME triangles as WebGL, with reciprocal-depth testing.
+    // This handles intersecting dishes, bus walls and booms, not a painter's sort.
+    const b=s.solidBounds,scale=Math.min(1,1024/Math.max(b.w,b.h));
+    const w=Math.max(1,Math.ceil(b.w*scale)),h=Math.max(1,Math.ceil(b.h*scale));
+    let tile=solidTiles.get(c.canvas);
+    if(!tile){tile=document.createElement('canvas');solidTiles.set(c.canvas,tile);}
+    tile.width=w;tile.height=h;
+    const ctx=tile.getContext('2d'),image=ctx.createImageData(w,h),pixels=image.data,depth=new Float32Array(w*h);
+    const edge=(a,b,x,y)=>(b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]);
+    const light=unit([-.60,-.59,.66]);
+    for(const o of list){
+      const g=o.g,vertices=[];
+      for(let i=0;i<g.positions.length;i+=3){
+        const q=map3(o.m,g.positions.slice(i,i+3)).map((v,k)=>o.p[k]+v*o.r),d=s.focal-q[2];
+        vertices.push([(s.ox+q[0]*s.focal/d-b.x)*scale,(s.oy+q[1]*s.focal/d-b.y)*scale,1/d]);
+      }
+      for(let i=0;i<vertices.length;i+=3){
+        const [a,b0,c0]=vertices.slice(i,i+3);if(a[2]<=0||b0[2]<=0||c0[2]<=0)continue;
+        const area=edge(a,b0,c0[0],c0[1]);if(Math.abs(area)<1.e-8)continue;
+        const x0=Math.max(0,Math.floor(Math.min(a[0],b0[0],c0[0]))),x1=Math.min(w-1,Math.ceil(Math.max(a[0],b0[0],c0[0])));
+        const y0=Math.max(0,Math.floor(Math.min(a[1],b0[1],c0[1]))),y1=Math.min(h-1,Math.ceil(Math.max(a[1],b0[1],c0[1])));
+        const n=map3(o.m,g.normals.slice(i*3,i*3+3)),l=.46+.56*Math.abs(dot(n,light));
+        const color=g.colors.slice(i*3,i*3+3).map((v,k)=>Math.min(255,255*v*o.color[k]*Math.pow(l,.78)));
+        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+          const u=edge(b0,c0,x+.5,y+.5)/area,v=edge(c0,a,x+.5,y+.5)/area,t=1-u-v;
+          if(u<0||v<0||t<0)continue;
+          const z=u*a[2]+v*b0[2]+t*c0[2],index=y*w+x;if(z<=depth[index])continue;
+          depth[index]=z;const k=index*4;pixels[k]=color[0];pixels[k+1]=color[1];pixels[k+2]=color[2];pixels[k+3]=Math.round(255*(o.alpha??1));
+        }
+      }
+    }
+    ctx.putImageData(image,0,0);c.drawImage(tile,b.x,b.y,b.w,b.h);
+  }
   function drawSoftware(c,s,list){
+    if(s.solidBounds&&list.every(o=>o.kind===1&&!o.ship)){drawSolidSoftware(c,s,list);return;}
     const faces=[];
     for(const o of list){
       const z=s.focal-o.p[2],f=s.focal/Math.max(1,z),x=s.ox+o.p[0]*f,y=s.oy+o.p[1]*f;
@@ -320,7 +500,7 @@
         if(z<=0)continue;
         const rr=o.r*f;if(rr<.4||rr>Math.max(s.w,s.h)*25)continue;
         const tile=softSphere(o,rr);
-        faces.push({depth:o.p[2]+o.r*.46,draw:()=>c.drawImage(tile,x-rr,y-rr,2*rr,2*rr)});continue;
+        faces.push({depth:o.p[2]+o.r*.46,draw:()=>{c.save();c.globalAlpha*=o.alpha??1;c.drawImage(tile,x-rr,y-rr,2*rr,2*rr);c.restore();}});continue;
       }
       const v=o.g.positions,cols=o.ship?(window.OrbitCraft3D?.canvasColors?.(o.g)||o.g.colors):o.g.colors;
       if(o.kind===3){
@@ -347,7 +527,7 @@
   function draw(c,s,items,fallback){
     let r=contexts.get(c.canvas);
     if(!r){try{r=init(c.canvas);}catch(e){console.warn('3D renderer:',e.message);r={gl:null};}contexts.set(c.canvas,r);}
-    const list=objects(items);
+    const list=objects(items,s);
     if(r.gl && !r.software){
       // Local static files may be drawn in Canvas but rejected as WebGL textures.
       if(images[0] && !gpuTexture(r,images[0]))r.software=true;
@@ -355,5 +535,37 @@
     }
     drawSoftware(c,s,list);return 'Canvas';
   }
-  window.Universe3D={draw};
+  function drawFocused(ctx,s,record,bounds,t=0){
+    if(!record||!bounds||bounds.w<=0||bounds.h<=0)return null;
+    const yaw=(Number.isFinite(s.yaw)?s.yaw:.35)-.35,pitch=(Number.isFinite(s.pitch)?s.pitch:1.1)-1.1;
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    const m=[[cy,sy*sp,sy*cp],[0,-cp,sp],[-sy,cy*sp,cy*cp]];
+    const name=record.name||record.artKey||'',solarIndex=originalNames.indexOf(name);
+    const id=/^(太阳|sun)$/i.test(name)?28:record.artId??record.id??(solarIndex>=0?solarIndex:-2);
+    const kind=record.kind||'planet',g=kind==='probe'?probeMesh(name):sphere();
+    const fitPositions=id===10?geo('saturn-fit',()=>({positions:[...g.positions,...geo('ring',rings).positions]})).positions:g.positions;
+    const rotated=[];
+    for(let i=0;i<fitPositions.length;i+=3)rotated.push(...map3(m,fitPositions.slice(i,i+3)));
+    const box=geometryBounds({positions:rotated}),mid=box.min.map((v,k)=>(v+box.max[k])/2);
+    const focal=Math.max(s.w||bounds.w,s.h||bounds.h,bounds.w,bounds.h)*4;
+    const padding=Math.max(0,Math.min(.45,bounds.padding??.08)),hw=bounds.w*(.5-padding),hh=bounds.h*(.5-padding);
+    let radius=Infinity;
+    for(let i=0;i<rotated.length;i+=3){
+      const x=rotated[i]-mid[0],y=rotated[i+1]-mid[1],z=rotated[i+2]-mid[2];
+      for(const [v,half] of [[x,hw],[y,hh]]){const d=focal*Math.abs(v)+half*z;if(d>0)radius=Math.min(radius,half*focal/d);}
+    }
+    const zoom=Math.max(.2,Math.min(5,Number.isFinite(s.deepZoom)?s.deepZoom:1));
+    radius=Math.min(radius*zoom,focal*.8/Math.max(.001,box.max[2]-mid[2]));
+    const p=mid.map(v=>-v*radius);
+    // Perspective can shift an asymmetric model's screen-space bounds. Recenter
+    // the projected bbox, not just its world-space origin or its largest part.
+    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+    for(let i=0;i<rotated.length;i+=3){const f=focal/(focal-p[2]-rotated[i+2]*radius),x=(p[0]+rotated[i]*radius)*f,y=(p[1]+rotated[i+1]*radius)*f;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+    const scene={w:s.w||bounds.x+bounds.w,h:s.h||bounds.y+bounds.h,focal,
+      ox:bounds.x+bounds.w/2-(x0+x1)/2,oy:bounds.y+bounds.h/2-(y0+y1)/2,solidBounds:bounds};
+    ctx.save();ctx.globalCompositeOperation='source-over';ctx.beginPath();ctx.rect(bounds.x,bounds.y,bounds.w,bounds.h);ctx.clip();
+    try{return draw(ctx,scene,[{...record,id,kind,name,p,r:radius,m,color:record.color||((kind==='star'||kind==='neutronstar')?null:'#a5b0b5')}]);}
+    finally{ctx.restore();}
+  }
+  window.Universe3D={draw,drawFocused,meshInfo,probeGeometry:probeMesh};
 })();

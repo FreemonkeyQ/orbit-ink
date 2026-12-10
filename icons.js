@@ -15,6 +15,7 @@
  help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4.2 2.2c-1 .7-1.7 1.1-1.7 2.8m0 2h.02"/>',
  pause:'<path d="M8 5v14m8-14v14" stroke-width="3"/>', play:'<path d="m8 5 11 7-11 7z"/>',
  locator:'<circle cx="12" cy="12" r="6"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/>',
+ search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/>',
  rocket:'<path d="M9 15c0-5 5-11 12-12 0 8-6 13-11 13l-2-2m1-5H5l-3 4h6m7 2v4l-4 3v-6M6 17l-3 4"/><circle cx="16" cy="8" r="1.4"/>',
  speed:'<path d="M3 18a9 9 0 1 1 18 0zM12 15l5-6M6.5 12l1.5 1M11 7v2"/>',
  timer:'<circle cx="12" cy="14" r="8"/><path d="M12 10v5l3 1M9 2h6m-3 0v4m5 1 2-2"/>',

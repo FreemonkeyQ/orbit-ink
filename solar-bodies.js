@@ -69,6 +69,9 @@
     nereid:{color:[150,158,156],seed:311,crater:true},
     charon:{color:[176,168,158],seed:321,crater:true}
   };
+  config.sun={color:[254,211,114],seed:1};
+  const artNames={sun:'太阳',mercury:'水星',venus:'金星',earth:'地球',moon:'月球',mars:'火星',jupiter:'木星',saturn:'土星',uranus:'天王星',neptune:'海王星',pluto:'冥王星'};
+  for(const body of Object.values(config))for(const moon of body.moons||[])artNames[moon.key]=moon.name;
   const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
   const mix=(a,b,t)=>a+(b-a)*t;
   const smooth=t=>t*t*(3-2*t);
@@ -97,7 +100,7 @@
   config.moon.mapCredit='NASA SVS / LROC · 4K Hapke 归一化全球彩色拼接图';
   config.pluto.mapCredit='NASA/JHUAPL/SwRI · New Horizons 全球图，Solar System Scope 2K 重组版本';
   const mapCache=new Map();
-  function trimMaps(limit,key){while(mapCache.size>limit){const old=[...mapCache.keys()].find(k=>!['earth','moon',key].includes(k))||mapCache.keys().next().value;delete config[old].pixels;delete config[old].livePixels;delete config[old].layerPixels;delete config[old].liveLayers;delete config[old].layerLoading;delete config[old].layerCanvases;delete config[old].cloudsBaked;plates.delete(old);live.delete(old);mapCache.delete(old);}}
+  function trimMaps(limit,key){while(mapCache.size>limit){const old=[...mapCache.keys()].find(k=>!['earth','moon',key].includes(k))||mapCache.keys().next().value;delete config[old].pixels;delete config[old].livePixels;delete config[old].aiImage;delete config[old].layerPixels;delete config[old].liveLayers;delete config[old].layerLoading;delete config[old].layerCanvases;delete config[old].cloudsBaked;plates.delete(old);live.delete(old);mapCache.delete(old);}}
   function previewPixels(pixels,maxW){
     if(!pixels||pixels.width<=maxW)return pixels;
     const w=maxW,h=Math.max(1,Math.round(w*pixels.height/pixels.width));
@@ -106,7 +109,7 @@
     return dg.getImageData(0,0,w,h);
   }
   function bakeClouds(body,key){
-    if(body.cloudsBaked||!body.pixels||!body.layerCanvases?.clouds)return;
+    if(body.aiImage||body.cloudsBaked||!body.pixels||!body.layerCanvases?.clouds)return;
     const w=body.pixels.width,h=body.pixels.height,c=canvas(w,h),g=c.getContext('2d',{willReadFrequently:true});
     g.putImageData(body.pixels,0,0);
     g.globalCompositeOperation='lighter';g.globalAlpha=.78;
@@ -114,7 +117,7 @@
     body.pixels=g.getImageData(0,0,w,h);
     body.livePixels=previewPixels(body.pixels,1024);
     body.cloudsBaked=true;
-    delete body.layerPixels.clouds;delete body.layerCanvases.clouds;
+    // Keep the independent cloud layer for a later switch to cloud-free AI albedo.
     plates.delete(key);live.delete(key);
   }
   function loadLayer(key,body,layer){
@@ -135,27 +138,47 @@
     source.onerror=()=>{body.layerLoading[layer]=false;body.layerPixels[layer]=null;window.CelestialUI?.invalidate?.();};
     source.src=new URL('assets/'+file+'-map.jpg',scriptSource).href;
   }
-  function loadMap(key){
-    const body=config[key];if(!body?.map)return;
+  function installMap(key,body,source,ai=false){
+    const maxW=(window.innerWidth||1200)<760?2048:4096;
+    const w=Math.min(source.naturalWidth,maxW),h=Math.round(w*source.naturalHeight/source.naturalWidth),c=canvas(w,h),g=c.getContext('2d',{willReadFrequently:true});
+    g.drawImage(source,0,0,w,h);
+    const pixels=g.getImageData(0,0,w,h),preview=previewPixels(pixels,1024);
+    mapCache.delete(key);trimMaps(((window.innerWidth||1200)<760?4:6)-1,key);
+    body.pixels=pixels;body.livePixels=preview;body.aiImage=ai?source:null;body.cloudsBaked=false;body.loadError=false;
+    mapCache.set(key,true);plates.delete(key);live.delete(key);bakeClouds(body,key);
+  }
+  let artService=null,unsubscribeArt=null;
+  function loadMap(key,licensed=true){
+    const body=config[key];if(!body||!licensed)return;
+    const art=window.CelestialArt,revision=art?.revision?.()??0;
+    if(art&&art!==artService){unsubscribeArt?.();artService=art;unsubscribeArt=art.onChange?.(()=>window.CelestialUI?.invalidate?.());}
+    const name=art?.resolve?.(artNames[key]||key)||artNames[key]||key;
+    const custom=art?.texture?.(name,'surface')||null;
+    // Compare the actual source, not the global revision: unrelated art must not
+    // evict a resident globe. Failed pixel reads are retried only on a new revision.
+    if(custom&&body.aiImage!==custom&&!(body.aiFailed===custom&&body.aiFailedRevision===revision)){
+      try{installMap(key,body,custom,true);body.mapToken=(body.mapToken||0)+1;body.loading=false;}
+      catch{body.aiFailed=custom;body.aiFailedRevision=revision;}
+    }
+    if(body.aiImage&&body.aiImage!==custom&&!art?.get?.(name)){
+      delete body.pixels;delete body.livePixels;delete body.aiImage;body.cloudsBaked=false;
+      body.mapToken=(body.mapToken||0)+1;body.loading=false;body.loadError=false;
+      mapCache.delete(key);plates.delete(key);live.delete(key);
+    }
     for(const layer of Object.keys(body.layers||{}))loadLayer(key,body,layer);
-    if(body.pixels||body.loading||body.loadError)return;
+    if(body.pixels||body.loading||body.loadError||!body.map||!licensed)return;
     body.loading=true;
+    const token=body.mapToken=(body.mapToken||0)+1;
     const source=new Image();source.decoding='async';
     source.onload=()=>{
-      try {
-        const limit=(window.innerWidth||1200)<760?4:6;
-        trimMaps(limit-1,key);
-        const maxW=(window.innerWidth||1200)<760?2048:4096;
-        const w=Math.min(source.naturalWidth,maxW),h=Math.round(w*source.naturalHeight/source.naturalWidth),c=canvas(w,h),g=c.getContext('2d',{willReadFrequently:true});
-        g.drawImage(source,0,0,w,h);body.pixels=g.getImageData(0,0,w,h);body.livePixels=previewPixels(body.pixels,1024);mapCache.set(key,true);plates.delete(key);live.delete(key);bakeClouds(body,key);
-      }catch{body.loadError=true;}
+      if(body.mapToken!==token)return;
+      try{installMap(key,body,source);}catch{body.loadError=true;}
       body.loading=false;window.CelestialUI?.invalidate?.();
     };
-    source.onerror=()=>{body.loading=false;body.loadError=true;window.CelestialUI?.invalidate?.();};
+    source.onerror=()=>{if(body.mapToken!==token)return;body.loading=false;body.loadError=true;window.CelestialUI?.invalidate?.();};
     source.src=new URL('assets/'+body.map+'-map.jpg',scriptSource).href;
   }
-  function mapInfo(key){const b=config[key],layers=Object.keys(b?.layers||{});const ready=layers.filter(layer=>!!b?.layerPixels?.[layer]||(layer==='clouds'&&!!b?.cloudsBaked));return {ready:!!b?.pixels,loading:!!b?.loading,error:!!b?.loadError,width:b?.pixels?.width||0,height:b?.pixels?.height||0,credit:b?.mapCredit||null,cacheSize:mapCache.size,layers,layersReady:ready,cloudsBaked:!!b?.cloudsBaked};}
-  loadMap('earth');loadMap('moon');
+  function mapInfo(key){const b=config[key],layers=Object.keys(b?.layers||{});const ready=layers.filter(layer=>!!b?.layerPixels?.[layer]||(layer==='clouds'&&!!b?.cloudsBaked));return {ready:!!b?.pixels,loading:!!b?.loading,error:!!b?.loadError,width:b?.pixels?.width||0,height:b?.pixels?.height||0,credit:b?.aiImage?'AI 生成球面贴图 · 艺术重建，非测绘影像'+(b.mapCredit?'；参考素材：'+b.mapCredit:'')+(key==='earth'?'；云层、夜灯与高光保留独立图层':''):b?.mapCredit||null,source:b?.aiImage?'ai':b?.pixels?'licensed':null,cacheSize:mapCache.size,layers,layersReady:ready,cloudsBaked:!!b?.cloudsBaked};}
   function projectUV(body,nx,ny,nz,phase=0,latitude=0){
     const tilt=body.tilt||0,ct=Math.cos(tilt),st=Math.sin(tilt);
     const east=nx*ct+ny*st,north=nx*st-ny*ct;
@@ -178,6 +201,7 @@
     if(!pixels)return null;
     const packed=samplePixelsAt(pixels,uv[0],uv[1]);
     let r=(packed>>16)&255,g=(packed>>8)&255,bl=packed&255;
+    if(body.aiImage)return [r,g,bl];
     if(key==='saturn'||key==='jupiter'){
       const luma=.29*r+.57*g+.14*bl,sat=key==='saturn'?.38:.72;
       r=mix(luma,r,sat)*1.09+9;g=mix(luma,g,sat)*1.05+8;bl=mix(luma,bl,sat)*1.03+10;
@@ -320,6 +344,11 @@
     }g.restore();
   }
   function photosphere(x,y,z,time=0){
+    if(config.sun.pixels){
+      const rgb=sampleMap('sun',config.sun,x,y,z,time*.034);
+      const limb=.77+.23*Math.pow(z,.4);
+      return rgb.map(channel=>channel*limb);
+    }
     const xx=x+.26*z,yy=y-.20*z;
     const current=noise(xx*5+3+time*.035,yy*5-.9-time*.022);
     const swirl=noise(xx*12+current*2+time*.06,yy*12+current*2-time*.045);
@@ -526,7 +555,8 @@
   function draw(ctx,key,x,y,r,sunAngle,timeSeconds,options={}){
     if(!ctx||!(r>0)||!Number.isFinite(r)||!Number.isFinite(x)||!Number.isFinite(y))return;
     if(key!=='sun'&&!Object.hasOwn(config,key))return;
-    if(options.hd||r>32)loadMap(key);
+    const icon=!options.hd&&r<=64?window.CelestialArt?.texture?.(artNames[key]||key,'thumbnail'):null;
+    loadMap(key,options.hd||r>64);
     trimMaps(window.innerWidth<760?4:6,key);
     if(config[key]?.pixels&&(options.hd||r>32)){mapCache.delete(key);mapCache.set(key,true);}
     const n=tier(ctx,r),angle=Number.isFinite(sunAngle)?sunAngle:0,t=Number.isFinite(timeSeconds)?timeSeconds:0;
@@ -541,7 +571,8 @@
         ctx.rotate(-clock*.052);ctx.globalAlpha*=.42;ctx.drawImage(corona(n),-2.9*r,-2.9*r,5.8*r,5.8*r);
       }else ctx.drawImage(corona(n),-2.9*r,-2.9*r,5.8*r,5.8*r);
       ctx.restore();
-      ctx.drawImage(anim?surfaceAt(key,n,0,clock):surface(key,n),-r,-r,2*r,2*r);
+      if(icon)ctx.drawImage(icon,-r*4/3,-r*4/3,r*8/3,r*8/3);
+      else ctx.drawImage(anim?surfaceAt(key,n,0,clock):surface(key,n),-r,-r,2*r,2*r);
     }else{
       const air=config[key].air;
       if(air){
@@ -549,7 +580,8 @@
       }
       const mobile=window.innerWidth<760;
       const hdCap=mobile?(r>260?512:r>170?384:r>110?256:192):(r>800?1024:r>560?768:r>300?512:r>200?384:256);
-      ctx.drawImage(anim||orient?surfaceAt(key,n,phase,clock,options.hd?hdCap:fx.cap,options.latitude||0):surface(key,n),-r,-r,2*r,2*r);
+      if(icon)ctx.drawImage(icon,-r*4/3,-r*4/3,r*8/3,r*8/3);
+      else ctx.drawImage(anim||orient?surfaceAt(key,n,phase,clock,options.hd?hdCap:fx.cap,options.latitude||0):surface(key,n),-r,-r,2*r,2*r);
       ctx.save();ctx.rotate(angle);
       if(air){
         ctx.lineWidth=Math.max(.35,r*.016);ctx.strokeStyle=air+'93';
@@ -595,7 +627,7 @@
   }
   function drawFeatures(ctx,key,x,y,r,t,options){
     const list=features[key];
-    if(!list?.length||r<32||options.features===false)return [];
+    if(!list?.length||r<32||options.features===false||config[key]?.aiImage)return [];
     const body=config[key],phase=(options.rotation||0)+spinPhase(key,t),latitude=options.latitude||0;
     const latT=(body.lat||0)+latitude,cn=Math.cos(latT),sn=Math.sin(latT);
     const ct=Math.cos(body.tilt||0),st=Math.sin(body.tilt||0);
@@ -628,7 +660,8 @@
     const [u,v]=featureUV(f);
     return {rotation:(u-.5)*tau-(body.lon||0)-spinPhase(key,t),latitude:(.5-v)*Math.PI-(body.lat||0),name:f.name,note:f.note};
   }
-  function keyFor(name){return names[name];}
+  function keyFor(name){const canonical=window.CelestialArt?.resolve?.(name)||name;return names[canonical]||Object.keys(artNames).find(key=>artNames[key]===canonical);}
   function children(key){return (config[key]?.moons||[]).map(m=>({name:m.name,kind:'moon',solarKey:m.key,radiusKm:physical[m.key]?.[0]||null,orbitKm:physical[m.key]?.[1]||null,fact:`${m.name}是行星的天然卫星；平均轨道半径约 ${physical[m.key]?.[1]?.toLocaleString('zh-CN')||'未知'} km。轨道按真实距离，动画速度在画面中压缩。`,sources:[{label:'NASA 太阳系观测资料',url:'https://science.nasa.gov/solar-system/'}]}));}
   window.SolarBodies={draw,drawCorona,fx,config,keyFor,children,mapInfo,system,features,featureCenter,spinPhase,period:key=>spinPeriod[key]};
+  loadMap('earth');loadMap('moon');
 })();

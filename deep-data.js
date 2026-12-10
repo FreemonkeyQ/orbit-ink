@@ -244,6 +244,12 @@
     satellites: [{name: '大麦哲伦云', en: 'LMC', distanceLy: 163000, diameterLy: 14000, status: 'confirmed'}, {name: '小麦哲伦云', en: 'SMC', distanceLy: 200000, diameterLy: 7000, status: 'confirmed'}, {name: '人马座矮椭球星系', en: 'Sagittarius Dwarf', distanceLy: 70000, diameterLy: 10000, status: 'confirmed'}, {name: '大犬座矮星系', en: 'Canis Major Overdensity', distanceLy: null, diameterLy: null, status: 'disputed'}],
     note: '太阳位于本地臂附近；旋臂、棒、盘与卫星的排布仅为示意，卫星目录不穷尽。'
   });
+  const milkyWayMap = source('NASA/JPL-Caltech/R. Hurt · 银河系棒旋结构重建', 'https://science.nasa.gov/resource/the-milky-way-galaxy/');
+  const fermiBubbles = source('NASA Fermi · 银河系伽马射线气泡', 'https://science.nasa.gov/universe/stories/quick-reads/blowing-bubbles-in-the-gamma-ray-sky/');
+  attach('银河系中心', [milkyWayMap, fermiBubbles]);
+  structures['银河系中心'].fermiBubbles = {heightEachLy: 25000, totalHeightLy: 50000, wavelength: 'gamma-ray', appearance: 'false-color', widthOrigin: 'artistic', currentVisibleJet: false, cause: 'uncertain', sources: [fermiBubbles], checkedAt: '2026-12-09'};
+  dossiers['银河系中心'].features.push('银河系整体俯视图为观测约束下的棒旋结构重建，并非从星系外拍摄的照片；旋臂的显著程度依恒星、气体等示踪方法而异。', '费米气泡延伸至银盘上下各约 25,000 光年，主要在伽马射线中显现，肉眼不可见；过去黑洞活动或集中恒星形成等起源仍在研究。');
+  dossiers['银河系中心'].observations.push(obs('Fermi LAT', 2010, '发现银心上下的大尺度伽马射线气泡；不等同当下可见光喷流。', '伽马射线', [fermiBubbles]));
   Object.assign(structures['仙女座星系'], {
     model: 'spiral', diameterLy: 220000, inclinationDeg: 77, positionAngleDeg: 38,
     geometryOrigin: 'approximate-projected-model', sizeNote: '直径依采用的盘边缘定义；非包含所有恒星晕的确定尺寸。',

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>观测约束 3D 试点 · Orbit Ink</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"../centaurus-hybrid/vendor/three.module.js","three/addons/":"../centaurus-hybrid/vendor/addons/"}}</script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="../../">ORBIT INK <span>实验室 / 深空影像</span></a>
+    <div class="top-note">观测参考与 3D 结构并列 · 未观测深度明确标为推断</div>
+  </header>
+  <main>
+    <section class="viewer" aria-label="三维模型查看器">
+      <canvas id="view" aria-label="可拖动旋转的三维天体模型"></canvas>
+      <div class="canvas-label"><span class="live-dot"></span><span id="render-status">正在读取体积模型…</span></div>
+      <div id="error" class="error" hidden></div>
+      <div class="controls">
+        <button data-view="front" aria-pressed="true">正面</button>
+        <button data-view="oblique">斜视</button>
+        <button data-view="side">侧视</button>
+        <button id="auto-rotate">自动旋转</button>
+        <span class="drag-hint">拖动旋转 · 滚轮缩放</span>
+      </div>
+      <div class="axis"><i>X</i><i>Y</i><i>Z</i><span>模型坐标轴</span></div>
+    </section>
+    <aside class="panel">
+      <div class="eyebrow">三种形态 · 一个评测标准</div>
+      <h1 id="object-title">半人马座 A</h1>
+      <p id="object-subtitle" class="subtitle">NGC 5128 · 并合星系与尘埃盘</p>
+      <div class="selector" role="group" aria-label="选择测试天体">
+        <button data-object="半人马座 A" class="selected"><strong>01</strong><span>半人马座 A<small>尘埃盘 / 活动星系核</small></span></button>
+        <button data-object="仙女座星系"><strong>02</strong><span>仙女座星系<small>倾斜盘 / 星系核</small></span></button>
+        <button data-object="环状星云"><strong>03</strong><span>环状星云 M57<small>行星状星云 / 椭球壳</small></span></button>
+      </div>
+      <div class="section-title">观测参考 <span id="reference-band">多波段合成</span></div>
+      <figure class="reference"><img id="reference-image" alt="公开天文观测参考图"><figcaption id="reference-caption"></figcaption></figure>
+      <div class="legend"><span><i class="legend-observed"></i>左侧：连续 XYZ 发射/吸收体积</span><span><i class="legend-inferred"></i>右侧：公开观测参考</span></div>
+      <div class="section-title">数据依据 <span class="badge">试点模型</span></div>
+      <p id="evidence" class="evidence"></p>
+      <div class="notice"><b>试点边界</b><br>左侧是连续三维发射/吸收体积，不是点云或贴图球。观测图只提供颜色参考；盘、核球、尘埃、环壳和双极瓣分别按三维密度场渲染。未测深度由结构模型推断，原始 FITS 光谱立方体尚未直接接入。</div>
+      <footer><a id="source-link" target="_blank" rel="noreferrer">打开公开资料 ↗</a><span id="model-info"></span></footer>
+    </aside>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

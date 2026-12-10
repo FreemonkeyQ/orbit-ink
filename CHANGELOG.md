@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-10
+
+### Changed
+
+- **Deep-sky rotation stays within the observed shape.** Regions, nebulae and galaxies can be nudged in every direction while their viewing angle remains within 14 degrees of the calibrated view. Full rotation remains available for planets and other compact bodies.
+- **The celestial catalog uses volumetric and mesh reconstructions.** All 239 catalog objects have 3D representations, with depth-aware volumes or solid geometry where supplied, observation based shapes for selected objects, and visible labels for inferred geometry. 4K solar surface maps, the galactic structure view and close-up probe rendering are included.
+
+### Verified
+
+- `npm run verify` passes, including catalog, image provenance, 3D volume, batch rendering, flight statistics and integration checks.
+
 ## [1.11.1] - 2026-12-09
 
 ### Fixed

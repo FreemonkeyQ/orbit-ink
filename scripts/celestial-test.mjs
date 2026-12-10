@@ -24,6 +24,30 @@ sandbox.window=sandbox;sandbox.matchMedia=()=>({matches:false});sandbox.OrbitRul
 vm.createContext(sandbox);
 for(const name of ['deep-data.js','cosmos.js','deep-system.js','deep-view.js','solar-bodies.js'])vm.runInContext(read(name),sandbox,{filename:name});
 const route=sandbox.Cosmos.route,data=sandbox.DeepData;
+for(const kind of ['nebula','region','galaxy']){
+  const view={mode:'body',deepObject:{name:'rotation fixture',kind},yaw:.35,pitch:1.1};
+  sandbox.Cosmos.rotateDeep(view,10000,10000);
+  assert.ok(Math.abs(view.yaw-(.35+.24))<1e-12,kind+' yaw stays within its small rotation range');
+  assert.ok(Math.abs(view.pitch-(1.1-.24))<1e-12,kind+' pitch stays within its small rotation range');
+  sandbox.Cosmos.rotateDeep(view,-10000,-10000);
+  assert.ok(Math.abs(view.yaw-(.35-.24))<1e-12,kind+' opposite yaw stays bounded');
+  assert.ok(Math.abs(view.pitch-(1.1+.24))<1e-12,kind+' opposite pitch stays bounded');
+}
+const planetView={mode:'body',deepObject:{name:'rotation fixture',kind:'planet'},yaw:.35,pitch:1.1};
+sandbox.Cosmos.rotateDeep(planetView,10000,10000);
+assert.equal(planetView.pitch,-Math.PI,'planets retain their full deep-view rotation range');
+assert.equal(planetView.yaw, (0.35+60)%(2*Math.PI),'planets retain full yaw rotation');
+for(const record of route)assert.equal(sandbox.Cosmos.objectTarget(record.name)?.index,route.indexOf(record),record.name+' resolves from search');
+const searchPlanet=sandbox.Cosmos.objectTarget('TRAPPIST-1 b','TRAPPIST-1');
+assert.equal(searchPlanet.type,'planet');assert.equal(searchPlanet.host,route.findIndex(record=>record.name==='TRAPPIST-1'));
+const searchMember=sandbox.Cosmos.objectTarget('人马座 A*','银河系中心');
+assert.equal(searchMember.type,'member');assert.equal(searchMember.chain.at(-1).name,'人马座 A*');assert.equal(searchMember.host,route.findIndex(record=>record.name==='银河系中心'));
+const searchMoon=sandbox.Cosmos.objectTarget('火卫一','火星');
+assert.equal(searchMoon.type,'solar');assert.equal(searchMoon.chain.at(-1).name,'火卫一');assert.ok(searchMoon.chain.at(-1).solarKey);
+const nested=sandbox.Cosmos.objectTarget('M87*','M87');
+assert.equal(nested.type,'member');assert.equal(nested.chain.map(member=>member.name).join('/'),'M87/M87*');
+assert.equal(nested.host,route.findIndex(record=>record.name==='室女座星系团'));
+assert.equal(sandbox.Cosmos.objectTarget('不存在天体'),null);
 assert.equal(route.length,101);assert.equal(logic.tourOrder.length,100);assert.ok(route.every(Boolean));
 assert.equal(logic.routeOrder.length,100);assert.equal(new Set(logic.routeOrder).size,100);
 assert.ok(logic.routeOrder.every(i=>Number.isInteger(i)&&logic.waypoints[i]));
@@ -64,7 +88,11 @@ function solarCamera(){
  return {m,index,x:m.layout.cx+(p.x-m.layout.cx)*m.zoom+m.panX,y:m.layout.cy+(p.y-m.layout.cy)*m.zoom+m.panY};
 }
 for(const factor of [1.8,5.19,5.2]){const {m,x,y}=solarCamera();sandbox.ExpeditionMap.zoomAt(m,x,y,factor);assert.equal(m.stage,'solar','solar view allows zoom to '+factor+'x before planetary transition');}
-const close=solarCamera();const solarEntryZoom=close.m.stageZoom;sandbox.ExpeditionMap.zoomAt(close.m,close.x,close.y,5.21);assert.equal(close.m.stage,'planet');assert.equal(close.m.subject,close.index);assert.ok(close.m.goal.to.zoom>solarEntryZoom*5.2,'planet target framing exceeds entry threshold');
+const close=solarCamera();const solarEntryZoom=close.m.stageZoom;sandbox.ExpeditionMap.zoomAt(close.m,close.x,close.y,5.21);assert.equal(close.m.stage,'solar','a slight wheel keeps the solar chart');const overview=sandbox.ExpeditionMap.create();overview.layout=close.m.layout;sandbox.ExpeditionMap.focus(overview,{system:close.index},1000,700);const overviewZoom=overview.goal.to.zoom;sandbox.ExpeditionMap.zoomAt(close.m,close.x,close.y,Math.max(overviewZoom*.9,solarEntryZoom*5.3)/close.m.zoom);assert.equal(close.m.stage,'planet');assert.equal(close.m.subject,close.index);assert.ok(close.m.goal.to.zoom>solarEntryZoom*5.2,'planet target framing exceeds entry threshold');
+const chartEntry=sandbox.ExpeditionMap.create();sandbox.ExpeditionMap.focus(chartEntry,'all',1000,700);Object.assign(chartEntry,{zoom:chartEntry.goal.to.zoom,panX:chartEntry.goal.to.panX,panY:chartEntry.goal.to.panY,goal:null});
+const earthBase=chartEntry.layout.base[route.findIndex(r=>r.name==='地球')],ex=chartEntry.layout.cx+(earthBase.x-chartEntry.layout.cx)*chartEntry.zoom+chartEntry.panX,ey=chartEntry.layout.cy+(earthBase.y-chartEntry.layout.cy)*chartEntry.zoom+chartEntry.panY;
+sandbox.ExpeditionMap.zoomAt(chartEntry,ex,ey,2.5);assert.equal(chartEntry.stage,'expedition','a slight wheel keeps the chart on the body');
+sandbox.ExpeditionMap.zoomAt(chartEntry,ex,ey,20);assert.equal(chartEntry.stage,'planet','a deep wheel opens the body overview');
 Object.assign(close.m,{zoom:close.m.stageZoom,goal:null});sandbox.ExpeditionMap.zoomAt(close.m,close.x,close.y,1/1.8);assert.equal(close.m.stage,'solar','wheel-out still restores solar view');
 const chart=sandbox.ExpeditionMap.create();sandbox.ExpeditionMap.focus(chart,'all',1000,700);const chartBase=chart.layout.base;let closest=Infinity;for(let i=logic.solarTourEnd+1;i<chartBase.length;i++)for(let j=i+1;j<chartBase.length;j++)closest=Math.min(closest,Math.hypot(chartBase[i].x-chartBase[j].x,chartBase[i].y-chartBase[j].y));assert.ok(closest>26,'deep chart keeps readable icon separation');assert.ok(Math.min(...chartBase.slice(logic.solarTourEnd+1).map(p=>p.y))>chart.layout.top-8,'deep chart clears the header');assert.ok(Math.max(...chartBase.slice(logic.solarTourEnd+1).map(p=>p.y))<chart.layout.bottom+6,'deep chart clears the HUD');
 const lensChart=sandbox.ExpeditionMap.create();
@@ -72,13 +100,121 @@ assert.equal(sandbox.ExpeditionMap.setLens(lensChart,'planets'),true);assert.equ
 sandbox.ExpeditionMap.focus(lensChart,'all',1000,700);
 const lensRadius=name=>{const p=lensChart.layout.base[route.findIndex(r=>r.name===name)];return Math.hypot(p.pos.x,p.pos.y,p.pos.z)/lensChart.layout.maxR;};
 assert.ok(Math.abs(lensRadius('太阳'))<1e-6,'planets lens keeps the Sun at the centre');
-assert.ok(lensRadius('地球')>.1&&lensRadius('地球')<.18,'planets lens spreads the inner planets');
-assert.ok(lensRadius('木星')>.7,'planets lens puts Jupiter at the focus edge');
-assert.ok(lensChart.layout.rings.some(r=>r.label==='5 AU'),'planets lens labels the focus edge');
+assert.ok(Math.abs(lensRadius('地球')-.94*radius(route.findIndex(r=>r.name==='地球'))/(4*logic.AU))<1e-12,'inner lens maps Earth at its exact linear 0–4 AU fraction');
+assert.ok(lensRadius('地球')>.23,'inner planets receive more radial area');
+assert.ok(lensRadius('木星')>Math.hypot(1000,700)/lensChart.layout.maxR,'Jupiter is beyond the entire inner view, not a dimmed rim');
+assert.equal(sandbox.ExpeditionMap.project(lensChart,route.findIndex(r=>r.name==='木星')),null,'Jupiter has no visible inner-lens projection');
+assert.ok(lensChart.layout.rings.some(r=>r.label==='4 AU'),'inner lens labels the actual 4 AU boundary');
 assert.equal(sandbox.ExpeditionMap.setLens(lensChart,'group'),true);assert.equal(lensChart.layout,null);
 sandbox.ExpeditionMap.focus(lensChart,'all',1000,700);
-assert.ok(lensRadius('仙女座星系')>.4&&lensRadius('仙女座星系')<.5,'Local Group lens centres Andromeda');
+const andromedaKm=radius(route.findIndex(r=>r.name==='仙女座星系'));
+assert.ok(Math.abs(lensRadius('仙女座星系')-(.12+.82*Math.log(andromedaKm/(40000*logic.LY))/Math.log(5e6/40000)))<1e-12,'Local Group lens uses its declared logarithmic distance');
 assert.ok(lensChart.layout.rings.every(r=>Number.isFinite(r.r)&&r.r>0),'lens rings are finite');
+const lensBands={planets:[0,4*logic.AU,false],outer:[4*logic.AU,45*logic.AU,false],near:[.2*logic.LY,2000*logic.LY,true],galaxy:[2000*logic.LY,40000*logic.LY,true],group:[40000*logic.LY,5e6*logic.LY,true],web:[5e6*logic.LY,1.4e10*logic.LY,true]};
+const physicalCatalog=JSON.stringify(logic.waypoints);
+const originalDrawBody=sandbox.Cosmos.drawBody;
+for(const [key,[lo,hi,log]] of Object.entries(lensBands)){
+ const m=sandbox.ExpeditionMap.create();sandbox.ExpeditionMap.setLens(m,key);sandbox.ExpeditionMap.focus(m,'all',1000,700);m.goal=null;
+ const l=m.layout,classification=km=>km<lo?'context':km>hi?'outside':'focus';
+ for(const km of [lo,hi])assert.equal(sandbox.ExpeditionMap.lensVisibility(key,km),'focus',key+' includes exact boundaries');
+ assert.equal(sandbox.ExpeditionMap.lensVisibility(key,hi*(1+1e-8)),'outside',key+' excludes immediately beyond hi');
+ if(lo>0)assert.equal(sandbox.ExpeditionMap.lensVisibility(key,lo*(1-1e-8)),'context',key+' groups immediately below lo');
+ for(let q=0;q<=16;q++){
+  const km=log?lo*Math.pow(hi/lo,q/16):lo+(hi-lo)*q/16;
+  const expected=(lo>0?.12:0)+(.94-(lo>0?.12:0))*q/16;
+  assert.ok(Math.abs(l.at(km)/l.maxR-expected)<1e-12,key+' exact declared radial mapping');
+ }
+ assert.ok(l.rings.every(r=>r.km>=lo&&r.km<=hi),key+' has no excluded ring annotations');
+ assert.ok(l.rings.some(r=>r.km===hi),key+' retains its actual upper boundary ring');
+ const ordered=l.base.slice().sort((a,b)=>a.km-b.km);
+ for(let i=1;i<ordered.length;i++)if(ordered[i].km>ordered[i-1].km)assert.ok(ordered[i].r>ordered[i-1].r,key+' strictly preserves physical distance order including hidden objects: '+route[ordered[i-1].i].name+' → '+route[ordered[i].i].name+' ('+ordered[i-1].km+', '+ordered[i].km+'; '+ordered[i-1].r+', '+ordered[i].r+')');
+ for(const p of l.base){
+  assert.equal(p.visibility,classification(radius(p.i)),key+' physical boundary classification');
+  assert.equal(p.km,radius(p.i),key+' exact distance metadata');
+  for(const axis of ['x','y','z'])assert.equal(p.physical[axis],logic.waypoints[p.i][axis],key+' unchanged physical coordinates');
+  if(p.visibility==='outside')assert.ok(p.r>2*Math.hypot(l.w,l.h),key+' outside points are beyond viewport extent');
+  if(p.visibility==='focus'&&p.km>0){
+   const wp=logic.waypoints[p.i],tilt=23.4393*Math.PI/180;
+   assert.ok(Math.abs(p.pos.x/p.r-wp.x/p.km)<1e-12,key+' no false direction jitter');
+   assert.ok(Math.abs(p.pos.z/p.r-(-wp.y*Math.sin(tilt)+wp.z*Math.cos(tilt))/p.km)<1e-12,key+' true 3D sky height');
+  }
+ }
+ assert.equal(l.context?.count||0,l.base.filter(p=>p.visibility==='context').length,key+' one aggregate context accounts for every nearer stop');
+ const drawn=[],texts=[],g=context(canvas());
+ sandbox.Cosmos.drawBody=(c,artId)=>drawn.push(artId);g.fillText=text=>texts.push(text);
+ const state={w:1000,h:700,expedition:m,hits:[],members:[],reduced:true};
+ for(const [yaw,pitch,panX,panY] of [[0,0,0,0],[1.2,1.1,0,0],[2,.6,150,-60]]){
+  Object.assign(m,{camYaw:yaw,camPitch:pitch,panX,panY});state.hits=[];drawn.length=0;texts.length=0;
+  sandbox.ExpeditionMap.draw(g,state,0,()=>{});
+  const allowed=new Set(l.base.filter(p=>p.visibility==='focus').map(p=>route[p.i].artId));
+  assert.ok(drawn.every(id=>allowed.has(id)),key+' never draws hidden bodies under camera rotation/pan');
+  for(const list of [m.points,m.labels])assert.ok(list.every(p=>l.base[Number(p.index??p.id)].visibility==='focus'),key+' isolates icons and labels');
+  assert.ok(state.hits.flatMap(h=>h.indices||[]).every(i=>l.base[i].visibility==='focus'),key+' isolates all body/label hits');
+  for(const p of l.base.filter(p=>p.visibility!=='focus'))assert.equal(sandbox.ExpeditionMap.project(m,p.i),null,key+' hidden projections stay inaccessible');
+  assert.ok(texts.some(text=>String(text).includes(log?'对数距离压缩':'段内线性距离')),key+' truthfully labels its distance mapping');
+ }
+ if(key==='near'){
+  const a=l.at(4*logic.LY)/l.maxR,b=l.at(50*logic.LY)/l.maxR;
+  assert.ok(a>.38&&b-a>.22,'4–50 ly stars occupy useful separated radii instead of the central linear pile');
+ }
+ // Fleets keep the exact physical leg fraction, not a logarithmic progress ratio.
+ const retained=l.base.filter(p=>p.visibility==='focus');
+ const hidden=l.base.find(p=>p.visibility==='outside')||l.base.find(p=>p.visibility==='context');
+ Object.assign(m,{zoom:1,panX:0,panY:0,camYaw:.7,camPitch:.4});
+ const pilot={index:retained[0].i,transferTo:retained[1].i,tour:true,phase:'playing'};
+ pilot.legTravelKm=logic.activeLeg(pilot).distanceKm*.25;
+ const member={pilot},fleetState={...state,members:[member],target:member};let fleet=[];
+ const plan=(c,s,items)=>{fleet=items;return [];};
+ sandbox.ExpeditionMap.draw(g,fleetState,0,()=>{},plan,()=>{});
+ const shipPosition=()=>{const a=logic.waypoints[pilot.index],b=logic.waypoints[pilot.transferTo];return {x:a.x+(b.x-a.x)*.25,y:a.y+(b.y-a.y)*.25,z:a.z+(b.z-a.z)*.25};};
+ const expectedShip=()=>{const p=shipPosition(),km=Math.hypot(p.x,p.y,p.z),r=l.at(km),tilt=23.4393*Math.PI/180,x=p.x/km*r,y=(p.y*Math.cos(tilt)+p.z*Math.sin(tilt))/km*r,z=(-p.y*Math.sin(tilt)+p.z*Math.cos(tilt))/km*r,xx=x*Math.cos(m.camYaw)-y*Math.sin(m.camYaw),yy=x*Math.sin(m.camYaw)+y*Math.cos(m.camYaw);return {km,x:l.cx+xx*m.zoom+m.panX,y:l.cy+(yy*Math.cos(m.camPitch)-z*Math.sin(m.camPitch))*m.zoom+m.panY};};
+ let expected=expectedShip();
+ assert.equal(fleet[0].progress,.25,key+' uses physical ship progress');assert.equal(!!fleet[0].lensExcluded,classification(expected.km)!=='focus',key+' classifies the current physical position, not endpoints');
+ if(classification(expected.km)==='focus')assert.ok(Math.abs(fleet[0].pin.x-expected.x)<1e-9&&Math.abs(fleet[0].pin.y-expected.y)<1e-9,key+' maps physical XYZ through the selected nonlinear distance lens');
+ pilot.index=hidden.i;pilot.legTravelKm=logic.activeLeg(pilot).distanceKm*.25;
+ let gradients=0;const gradient=g.createRadialGradient,strokes=[];g.createRadialGradient=(...args)=>{gradients++;return gradient(...args);};g.stroke=()=>strokes.push(g.strokeStyle);
+ sandbox.ExpeditionMap.draw(g,fleetState,0,()=>{},plan,()=>{});
+ expected=expectedShip();assert.equal(fleet[0].progress,.25,key+' crossing-boundary ship still tracks exact progress');assert.equal(!!fleet[0].lensExcluded,classification(expected.km)!=='focus',key+' hidden endpoint does not decide current-ship visibility');
+ if(classification(expected.km)!=='focus')assert.equal(fleet[0].pin.front,false,key+' excluded physical position never fabricates a visible ship');
+ assert.equal(gradients,0,key+' excluded leg has no tour exhaust or head glow');
+ assert.ok(!strokes.includes('rgba(255,190,120,.96)'),key+' excluded active leg has no bright trail');
+ g.createRadialGradient=gradient;
+ // A stale label or a hidden body moved under the cursor must not bypass wheel gating.
+ Object.assign(m,{zoom:69,camYaw:0,camPitch:0,panX:6-l.cx-hidden.pos.x*69,panY:6-l.cy-hidden.pos.y*69});
+ m.labels=[{id:String(hidden.i),x:0,y:0,w:12,h:12}];
+ sandbox.ExpeditionMap.zoomAt(m,6,6,2);assert.equal(m.stage,'expedition',key+' hidden stop is not a pointer target');
+ // Solar framing uses only retained solar stops, never a hidden distant probe.
+ if(key==='planets'||key==='outer'){
+  Object.assign(m,{camYaw:0,camPitch:0});sandbox.ExpeditionMap.focus(m,'solar',1000,700);
+  const solar=l.base.filter(p=>p.i<=logic.solarTourEnd&&p.visibility==='focus');
+  const xs=solar.map(p=>p.pos.x),ys=solar.map(p=>p.pos.y);
+  const zoom=Math.max(.7,Math.min(70,Math.min(680/Math.max(12,Math.max(...xs)-Math.min(...xs)),420/Math.max(12,Math.max(...ys)-Math.min(...ys)))*1.12));
+  assert.ok(Math.abs(m.goal.to.zoom-zoom)<1e-12,key+' camera fits only retained solar bodies');
+ }
+ sandbox.ExpeditionMap.focus(m,{index:hidden.i},1000,700);
+ assert.equal(m.lens,'full',key+' exact explicit navigation restores a lens containing its target');
+ assert.equal(m.stage,'leg');assert.ok(sandbox.ExpeditionMap.project(m,hidden.i));
+ assert.equal(depth,0,key+' balanced canvas state');
+ // Inject exact boundary fixtures, including a beyond-web object absent from
+ // the real catalog, to verify rendering rather than only helper outputs.
+ const distances=[lo,hi,hi*(1+1e-8),...(lo>0?[lo*(1-1e-8)]:[])];
+ const fixtures=distances.map((km,i)=>({name:`boundary-${key}-${i}`,x:km,y:0,z:0}));
+ sandbox.OrbitRules={...logic,waypoints:[...logic.waypoints,...fixtures]};
+ sandbox.Cosmos.route=[...route,...fixtures.map((p,i)=>({name:p.name,kind:'star',radiusKm:6371,artId:1000+i}))];
+ const boundaries=sandbox.ExpeditionMap.create();sandbox.ExpeditionMap.setLens(boundaries,key);sandbox.ExpeditionMap.focus(boundaries,'all',1000,700);boundaries.goal=null;
+ drawn.length=0;const boundaryState={w:1000,h:700,expedition:boundaries,hits:[],members:[],reduced:true};
+ sandbox.ExpeditionMap.draw(g,boundaryState,0,()=>{});
+ assert.ok(drawn.includes(1000)&&drawn.includes(1001),key+' renders both exact inclusive boundaries');
+ assert.ok(!drawn.includes(1002)&&!drawn.includes(1003),key+' does not render immediately excluded fixtures');
+ assert.ok(boundaryState.hits.flatMap(h=>h.indices||[]).every(i=>boundaries.layout.base[i].visibility==='focus'),key+' boundary fixtures cannot leak into hits');
+ sandbox.OrbitRules=logic;sandbox.Cosmos.route=route;
+}
+sandbox.Cosmos.drawBody=originalDrawBody;
+const badgeSource=read('cosmos.js'),badgeScope={contactBounds:()=>({left:0,right:1000,top:0,bottom:700}),window:{OrbitRules:logic}};vm.createContext(badgeScope);
+vm.runInContext(badgeSource.slice(badgeSource.indexOf('  function planBadges('),badgeSource.indexOf('  function otherCards('))+';globalThis.plan=planBadges;globalThis.draw=drawBadges;',badgeScope);
+const hiddenShip={w:1000,h:700,shown:[],hits:[]},hiddenCards=badgeScope.plan({},hiddenShip,[{lensExcluded:true,member:{pilot:{id:'outside'}},pin:{x:990,y:350,front:false}}]);
+badgeScope.draw({},hiddenShip,hiddenCards);assert.equal(hiddenCards.length,0);assert.equal(hiddenShip.shown.length,0);assert.equal(hiddenShip.hits.length,0,'excluded ships do not leak into actual badge placement or hits');
+assert.equal(JSON.stringify(logic.waypoints),physicalCatalog,'lenses never alter navigation physics');
 const earthMoons=sandbox.SolarBodies.system('earth');
 assert.equal(earthMoons.length,1);assert.ok(Math.abs(earthMoons[0].orbit-384400/6371)<.01,'Earth-Moon keeps its true 60.3 R orbit');
 const jovian=sandbox.SolarBodies.system('jupiter');
@@ -116,7 +252,9 @@ const enterChart=sandbox.ExpeditionMap.create();sandbox.ExpeditionMap.focus(ente
 enterChart.zoom=2.3;enterChart.panX=enterChart.panY=0;
 const earthIndex=route.findIndex(r=>r.name==='地球');const earthPoint=sandbox.ExpeditionMap.project(enterChart,earthIndex);
 sandbox.ExpeditionMap.zoomAt(enterChart,earthPoint.x,earthPoint.y,1.25);
-assert.equal(enterChart.stage,'planet','wheel over Earth enters the planet system');
+assert.equal(enterChart.stage,'expedition','a slight wheel over Earth keeps the chart');
+sandbox.ExpeditionMap.zoomAt(enterChart,earthPoint.x,earthPoint.y,12);
+assert.equal(enterChart.stage,'planet','a deep wheel over Earth enters the planet system');
 enterChart.stage='expedition';enterChart.zoom=69;enterChart.goal=null;enterChart.panX=enterChart.panY=0;
 sandbox.ExpeditionMap.zoomAt(enterChart,99999,99999,2);
 assert.equal(enterChart.stage,'expedition','extreme empty pointer never auto-enters a body');
@@ -126,7 +264,8 @@ rotChart.camYaw=1.1;rotChart.camPitch=.5;const rotBefore=sandbox.ExpeditionMap.p
 sandbox.ExpeditionMap.zoomAt(rotChart,rotBefore.x,rotBefore.y,1.15);const rotAfter=sandbox.ExpeditionMap.project(rotChart,zoomIndex);
 assert.ok(Math.hypot(rotAfter.x-rotBefore.x,rotAfter.y-rotBefore.y)<1.5,'pointer-centred zoom still holds after 3D orbit');
 rotChart.zoom=2.3;rotChart.panX=rotChart.panY=0;const rotEarth=sandbox.ExpeditionMap.project(rotChart,earthIndex);
-sandbox.ExpeditionMap.zoomAt(rotChart,rotEarth.x,rotEarth.y,1.25);assert.equal(rotChart.stage,'planet','orbited chart enters the body under the pointer');
+sandbox.ExpeditionMap.zoomAt(rotChart,rotEarth.x,rotEarth.y,1.25);assert.equal(rotChart.stage,'expedition','a slight wheel keeps the orbited chart');
+sandbox.ExpeditionMap.zoomAt(rotChart,rotEarth.x,rotEarth.y,12);assert.equal(rotChart.stage,'planet','orbited chart enters the body under the pointer after a deep zoom');
 const ctxt=context(canvas()),s={w:1000,h:700,body:0,yaw:.3,pitch:1.1,deepZoom:1,deepBounds:{x:10,y:80,w:640,h:560}};
 const models=new Set();
 for(const record of deep){
