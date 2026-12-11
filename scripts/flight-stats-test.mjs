@@ -140,8 +140,8 @@ for(const node of [fullRow,leaderRow.querySelector('.lb-row')]) {
   assert.equal(node.querySelectorAll('.flight-stat-value').length,3);
   assert.equal(node.getAttribute('aria-pressed'),'true');
 }
-assert.equal(list.children[1].querySelector('.lb-detail').textContent,'离线');
-assert.equal(list.children[2].querySelector('.lb-detail').textContent,'自主航行');
+assert.equal(list.children[1].querySelector('.lb-detail').textContent,'未设置用户名');
+assert.equal(list.children[2].querySelector('.lb-detail').textContent,'未设置用户名');
 const views=aside.querySelectorAll('.lb-view');
 views[1].onclick();
 assert.equal(views[1].getAttribute('aria-pressed'),'true');

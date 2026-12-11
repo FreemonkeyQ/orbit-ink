@@ -26,7 +26,7 @@ for(const name of ['deep-data.js','cosmos.js','deep-system.js','deep-view.js','s
 const route=sandbox.Cosmos.route,data=sandbox.DeepData;
 const diffuseTurnLimit=10*Math.PI/180;
 for(const kind of ['nebula','region','galaxy']){
-  const view={mode:'body',deepObject:{name:'rotation fixture',kind},yaw:.35,pitch:1.1};
+  const view={mode:'body',deepObject:{name:'rotation fixture',kind},yaw:.35,pitch:1.1,w:1000,h:700};
   sandbox.Cosmos.rotateDeep(view,10000,10000);
   assert.ok(Math.abs(view.yaw-(.35+diffuseTurnLimit))<1e-12,kind+' yaw stays within its small rotation range');
   assert.ok(Math.abs(view.pitch-(1.1-diffuseTurnLimit))<1e-12,kind+' pitch stays within its small rotation range');

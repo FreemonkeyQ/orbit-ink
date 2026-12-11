@@ -100,7 +100,7 @@
   config.moon.mapCredit='NASA SVS / LROC · 4K Hapke 归一化全球彩色拼接图';
   config.pluto.mapCredit='NASA/JHUAPL/SwRI · New Horizons 全球图，Solar System Scope 2K 重组版本';
   const mapCache=new Map();
-  function trimMaps(limit,key){while(mapCache.size>limit){const old=[...mapCache.keys()].find(k=>!['earth','moon',key].includes(k))||mapCache.keys().next().value;delete config[old].pixels;delete config[old].livePixels;delete config[old].aiImage;delete config[old].layerPixels;delete config[old].liveLayers;delete config[old].layerLoading;delete config[old].layerCanvases;delete config[old].cloudsBaked;plates.delete(old);live.delete(old);mapCache.delete(old);}}
+  function trimMaps(limit,key){while(mapCache.size>limit){const old=[...mapCache.keys()].find(k=>!['earth','moon',key].includes(k))||mapCache.keys().next().value;for(const field of ['pixels','livePixels','aiImage','inferredPixels','observationDisk','observationCredit','observationTitle','layerPixels','liveLayers','layerLoading','layerCanvases','cloudsBaked'])delete config[old][field];plates.delete(old);live.delete(old);mapCache.delete(old);}}
   function previewPixels(pixels,maxW){
     if(!pixels||pixels.width<=maxW)return pixels;
     const w=maxW,h=Math.max(1,Math.round(w*pixels.height/pixels.width));
@@ -144,8 +144,42 @@
     g.drawImage(source,0,0,w,h);
     const pixels=g.getImageData(0,0,w,h),preview=previewPixels(pixels,1024);
     mapCache.delete(key);trimMaps(((window.innerWidth||1200)<760?4:6)-1,key);
-    body.pixels=pixels;body.livePixels=preview;body.aiImage=ai?source:null;body.cloudsBaked=false;body.loadError=false;
+    body.pixels=pixels;body.livePixels=preview;body.aiImage=ai?source:null;body.inferredPixels=ai?pixels:null;body.observationDisk=false;body.observationDiskError=false;body.observationCredit=null;body.observationTitle=null;body.cloudsBaked=false;body.loadError=false;
     mapCache.set(key,true);plates.delete(key);live.delete(key);bakeClouds(body,key);
+  }
+  function installObservedDisk(key,body,image,metadata){
+    const maxW=(window.innerWidth||1200)<760?1024:2048,iw=image.naturalWidth||image.width,ih=image.naturalHeight||image.height;
+    if(!iw||!ih)return false;
+    const source=canvas(Math.min(iw,1024),Math.round(Math.min(iw,1024)*ih/iw)),sg=source.getContext('2d',{willReadFrequently:true});
+    sg.drawImage(image,0,0,source.width,source.height);
+    const sw=source.width,sh=source.height,src=sg.getImageData(0,0,sw,sh).data;let x0=sw,y0=sh,x1=-1,y1=-1;
+    for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const i=(y*sw+x)*4,l=src[i]*.2126+src[i+1]*.7152+src[i+2]*.0722;if(src[i+3]>12&&l>10){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}}
+    const rawSide=Math.max(1,Math.max(x1>=x0?x1-x0+1:Math.min(sw,sh),y1>=y0?y1-y0+1:Math.min(sw,sh))*1.025),cx=x1>=x0?(x0+x1+1)/2:sw/2,cy=y1>=y0?(y0+y1+1)/2:sh/2;
+    const disk=canvas(512),dg=disk.getContext('2d',{willReadFrequently:true});dg.drawImage(source,cx-rawSide/2,cy-rawSide/2,rawSide,rawSide,0,0,512,512);
+    const diskData=dg.getImageData(0,0,512,512).data,sampleDisk=(u,v,k)=>{
+      const x=clamp(u,0,1)*511,y=clamp(v,0,1)*511,x0=Math.floor(x),y0=Math.floor(y),x1=Math.min(511,x0+1),y1=Math.min(511,y0+1),dx=x-x0,dy=y-y0;
+      const a=diskData[(y0*512+x0)*4+k],b=diskData[(y0*512+x1)*4+k],c=diskData[(y1*512+x0)*4+k],d=diskData[(y1*512+x1)*4+k];return mix(mix(a,b,dx),mix(c,d,dx),dy);
+    };
+    const base=body.inferredPixels||body.pixels,w=Math.min(base?.width||maxW,maxW),h=Math.max(1,Math.round(w/2)),baseCanvas=canvas(w,h),bg=baseCanvas.getContext('2d',{willReadFrequently:true});
+    if(base){const original=canvas(base.width,base.height);original.getContext('2d').putImageData(base,0,0);bg.drawImage(original,0,0,w,h);}
+    else {
+      const initial=bg.createImageData(w,h);
+      for(let j=0;j<h;j++)for(let i=0;i<w;i++){const lat=(.5-j/h)*Math.PI,lon=(i/w-.5)*tau,nx=Math.cos(lat)*Math.sin(lon),ny=Math.sin(lat),nz=Math.cos(lat)*Math.cos(lon),rgb=generated(key,body,nx,ny,nz),p=(j*w+i)*4;initial.data[p]=rgb[0];initial.data[p+1]=rgb[1];initial.data[p+2]=rgb[2];initial.data[p+3]=255;}
+      bg.putImageData(initial,0,0);
+    }
+    const output=bg.getImageData(0,0,w,h),pixels=output.data;
+    for(let j=0;j<h;j++){
+      const lat=(.5-j/h)*Math.PI,cl=Math.cos(lat),ny=Math.sin(lat);
+      for(let i=0;i<w;i++){
+        const lon=(i/w-.5)*tau,nx=cl*Math.sin(lon),nz=cl*Math.cos(lon),weight=smooth(clamp((nz+.12)/.34)),p=(j*w+i)*4;
+        if(weight<=0)continue;
+        const radius=Math.hypot(nx,ny),edge=.84,edgeScale=radius>edge?edge/radius:1;
+        const u=clamp(.5+nx*edgeScale*.5,0,1),v=clamp(.5-ny*edgeScale*.5,0,1);
+        for(let k=0;k<3;k++)pixels[p+k]=mix(pixels[p+k],sampleDisk(u,v,k),weight);
+      }
+    }
+    const merged=bg.createImageData(w,h);merged.data.set(pixels);body.pixels=merged;body.livePixels=previewPixels(merged,1024);body.observationDisk=true;body.observationCredit=metadata?.credit||null;body.observationTitle=metadata?.title||null;
+    mapCache.set(key,true);plates.delete(key);live.delete(key);return true;
   }
   let artService=null,unsubscribeArt=null;
   function loadMap(key,licensed=true){
@@ -153,15 +187,22 @@
     const art=window.CelestialArt,revision=art?.revision?.()??0;
     if(art&&art!==artService){unsubscribeArt?.();artService=art;unsubscribeArt=art.onChange?.(()=>window.CelestialUI?.invalidate?.());}
     const name=art?.resolve?.(artNames[key]||key)||artNames[key]||key;
-    const custom=art?.texture?.(name,'surface')||null;
+    // A measured global map is the canonical surface texture. AI surface art is
+    // a fallback only for bodies without a calibrated observation map.
+    const custom=body.map?null:(art?.texture?.(name,'surface')||null);
     // Compare the actual source, not the global revision: unrelated art must not
     // evict a resident globe. Failed pixel reads are retried only on a new revision.
     if(custom&&body.aiImage!==custom&&!(body.aiFailed===custom&&body.aiFailedRevision===revision)){
       try{installMap(key,body,custom,true);body.mapToken=(body.mapToken||0)+1;body.loading=false;}
       catch{body.aiFailed=custom;body.aiFailedRevision=revision;}
     }
+    const observed=body.map?null:window.CelestialMedia?.get?.(name);
+    if(observed?.kind==='observation'&&!body.observationDisk&&!body.observationDiskError){
+      const image=window.CelestialMedia?.texture?.(name);
+      if(image)try{installObservedDisk(key,body,image,observed);}catch{body.observationDiskError=true;}
+    }
     if(body.aiImage&&body.aiImage!==custom&&!art?.get?.(name)){
-      delete body.pixels;delete body.livePixels;delete body.aiImage;body.cloudsBaked=false;
+      delete body.pixels;delete body.livePixels;delete body.aiImage;delete body.inferredPixels;delete body.observationDisk;delete body.observationDiskError;delete body.observationCredit;delete body.observationTitle;body.cloudsBaked=false;
       body.mapToken=(body.mapToken||0)+1;body.loading=false;body.loadError=false;
       mapCache.delete(key);plates.delete(key);live.delete(key);
     }
@@ -178,7 +219,7 @@
     source.onerror=()=>{if(body.mapToken!==token)return;body.loading=false;body.loadError=true;window.CelestialUI?.invalidate?.();};
     source.src=new URL('assets/'+body.map+'-map.jpg',scriptSource).href;
   }
-  function mapInfo(key){const b=config[key],layers=Object.keys(b?.layers||{});const ready=layers.filter(layer=>!!b?.layerPixels?.[layer]||(layer==='clouds'&&!!b?.cloudsBaked));return {ready:!!b?.pixels,loading:!!b?.loading,error:!!b?.loadError,width:b?.pixels?.width||0,height:b?.pixels?.height||0,credit:b?.aiImage?'AI 生成球面贴图 · 艺术重建，非测绘影像'+(b.mapCredit?'；参考素材：'+b.mapCredit:'')+(key==='earth'?'；云层、夜灯与高光保留独立图层':''):b?.mapCredit||null,source:b?.aiImage?'ai':b?.pixels?'licensed':null,cacheSize:mapCache.size,layers,layersReady:ready,cloudsBaked:!!b?.cloudsBaked};}
+  function mapInfo(key){const b=config[key],layers=Object.keys(b?.layers||{});const ready=layers.filter(layer=>!!b?.layerPixels?.[layer]||(layer==='clouds'&&!!b?.cloudsBaked));const observationCredit=b?.observationCredit?`观测圆面正面配准 · 背面为推断贴图；${b.observationCredit}`:null;return {ready:!!b?.pixels,loading:!!b?.loading,error:!!b?.loadError,width:b?.pixels?.width||0,height:b?.pixels?.height||0,credit:observationCredit||(b?.aiImage?'AI 生成球面贴图 · 艺术重建，非测绘影像'+(b.mapCredit?'；参考素材：'+b.mapCredit:'')+(key==='earth'?'；云层、夜灯与高光保留独立图层':''):b?.mapCredit||null),source:b?.observationDisk?'observation-constrained':b?.aiImage?'ai':b?.pixels?'licensed':null,cacheSize:mapCache.size,layers,layersReady:ready,cloudsBaked:!!b?.cloudsBaked,observationDisk:!!b?.observationDisk};}
   function projectUV(body,nx,ny,nz,phase=0,latitude=0){
     const tilt=body.tilt||0,ct=Math.cos(tilt),st=Math.sin(tilt);
     const east=nx*ct+ny*st,north=nx*st-ny*ct;

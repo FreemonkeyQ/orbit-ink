@@ -634,11 +634,33 @@ export function migrateFlight(s) {
   telemetry(s);
   return s;
 }
+function flightValue(value,alias) {
+  // A published zero is authoritative, including after reset. Never infer an
+  // odometer from position, route progress, or a ship's age.
+  return Math.max(0,Number.isFinite(value)?value:Number.isFinite(alias)?alias:0);
+}
+export function flightMetrics(p) {
+  return {
+    distanceKm:flightValue(p?.distanceKm,p?.distance),
+    elapsedSeconds:flightValue(p?.elapsed,p?.elapsedSeconds),
+    speedKmS:flightValue(p?.speed,p?.speedKmS)
+  };
+}
+export function flightLabels(p) {
+  const {distanceKm,elapsedSeconds,speedKmS}=flightMetrics(p);
+  const number=(value,digits=3)=>value.toLocaleString('en-US',{maximumFractionDigits:digits,useGrouping:false});
+  const distance=distanceKm>=LY?number(distanceKm/LY)+' ly':distanceKm>=AU?number(distanceKm/AU)+' AU':number(distanceKm)+' km';
+  const speed=speedKmS<1?number(speedKmS*1000,1)+' m/s':number(speedKmS)+' km/s';
+  const seconds=Math.floor(elapsedSeconds),days=Math.floor(seconds/86400);
+  const pad=value=>String(value).padStart(2,'0');
+  const duration=(days?days+'d ':'')+pad(Math.floor(seconds%86400/3600))+':'+pad(Math.floor(seconds%3600/60))+':'+pad(seconds%60);
+  return {distance,speed,duration};
+}
 export function compareTravel(a,b) {
-  if(a.drivePhase==='complete' && b.drivePhase==='complete')return a.elapsed-b.elapsed;
-  const av=a.visitedIds?.length||0,bv=b.visitedIds?.length||0;
-  if(av!==bv)return bv-av;
-  return (b.progress||0)-(a.progress||0)||(b.legTravelKm||0)-(a.legTravelKm||0);
+  const am=flightMetrics(a),bm=flightMetrics(b);
+  // Completed ships with equal odometers retain their finish-time tie-break.
+  // Callers supply a stable vessel-id tie-break when both metrics are equal.
+  return bm.distanceKm-am.distanceKm || am.elapsedSeconds-bm.elapsedSeconds;
 }
 export function applyAction(s,id,action,ctx) {
   if(!action||typeof action!=='object')return s;

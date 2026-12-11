@@ -25,7 +25,8 @@
   let inviteStatus = 0;
   const rows = new Map();
   const LEADERBOARD_KEY = 'orbit-ink.leaderboard.v1';
-  let leaderboard = null;
+  const LEADERBOARD_VIEW_KEY = 'orbit-ink.leaderboard.view.v1';
+  let leaderboard = null, leaderboardView = 'fleet';
   const leaderboardRows = new Map();
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const activeCam = () => ({ focus: selected || currentId(), zoom, panX, panY });
@@ -42,6 +43,18 @@
     node.type = 'button'; node.onclick = handler;
     if (label) { node.setAttribute('aria-label',label); node.title = label; }
     return node;
+  }
+  function flightStat(cls, label) {
+    const node = element('span',cls+' flight-stat');
+    node.append(element('small','flight-stat-label',label),element('span','flight-stat-value'));
+    return node;
+  }
+  function setFlightStats(pilot, distance, speed, duration) {
+    const labels = window.OrbitRules.flightLabels(pilot);
+    distance.lastElementChild.textContent = labels.distance;
+    speed.lastElementChild.textContent = labels.speed;
+    duration.lastElementChild.textContent = labels.duration;
+    return '累计航程 '+labels.distance+'，速度 '+labels.speed+'，飞行时间 '+labels.duration;
   }
   function setCamera(change = {}) {
     if (Number.isFinite(change.zoom)) zoom = clamp(change.zoom,1e-22,64);
@@ -116,6 +129,14 @@
     collapse.setAttribute('aria-label','折叠排行榜'); collapse.title = '折叠排行榜';
     head.append(heading,collapse);
     const statusLine = element('p','lb-status','连接共享航线中…');
+    const views = element('div','lb-views');
+    views.setAttribute('role','group');
+    views.setAttribute('aria-label','排行榜视图');
+    const fleetView = button('舰队排名','lb-view',()=>setLeaderboardView('fleet'),'查看舰队排名');
+    const mineView = button('我的舰队','lb-view',()=>setLeaderboardView('mine'),'查看我的飞船');
+    fleetView.dataset.view='fleet'; mineView.dataset.view='mine';
+    fleetView.setAttribute('aria-pressed','true'); mineView.setAttribute('aria-pressed','false');
+    views.append(fleetView,mineView);
     const list = element('ol','lb-list'); list.setAttribute('aria-label','实时舰队排名，点击可追踪飞船');
     const empty = element('p','lb-empty','等待舰队数据…'); empty.hidden = true;
     const foot = element('footer','lb-foot'), count = element('span','lb-count','');
@@ -123,16 +144,24 @@
     more.type = 'button';
     more.innerHTML = '完整排名' + window.inkIcon('arrow');
     foot.append(count,more);
-    panel.append(head,statusLine,list,empty,foot);
+    panel.append(head,statusLine,views,list,empty,foot);
     aside.replaceChildren(tab,panel);
     aside.hidden = false;
     tab.onclick = () => setLeaderboardOpen(true);
     collapse.onclick = () => setLeaderboardOpen(false);
     more.onclick = () => document.getElementById('open-fleet')?.click();
-    leaderboard = {aside,tab,panel,status:statusLine,list,empty,count,rank:tab.querySelector('.lb-tab-rank')};
-    let stored = null;
-    try { stored = localStorage.getItem(LEADERBOARD_KEY); } catch {}
+    leaderboard = {aside,tab,panel,status:statusLine,list,empty,count,rank:tab.querySelector('.lb-tab-rank'),views:{fleet:fleetView,mine:mineView}};
+    let stored = null, storedView = null;
+    try { stored = localStorage.getItem(LEADERBOARD_KEY); storedView = localStorage.getItem(LEADERBOARD_VIEW_KEY); } catch {}
+    if (storedView === 'mine' || storedView === 'fleet') setLeaderboardView(storedView, true);
     setLeaderboardOpen(stored === null ? matchMedia('(min-width: 731px)').matches : stored === 'true', true);
+  }
+  function setLeaderboardView(view, initial) {
+    if (!leaderboard || !['fleet','mine'].includes(view)) return;
+    leaderboardView = view;
+    if (!initial) try { localStorage.setItem(LEADERBOARD_VIEW_KEY, view); } catch {}
+    for (const [key, node] of Object.entries(leaderboard.views)) node.setAttribute('aria-pressed', String(key === view));
+    draw();
   }
   function setLeaderboardOpen(open, initial) {
     if (!leaderboard) return;
@@ -161,7 +190,7 @@
     statusLine.append(statusText,counts,retryButton,entry);
     const table = element('div','fk-board');
     const labels = element('div','fk-labels');
-    const labelNames = ['排名','飞行器','航线进度','速度'];
+    const labelNames = ['排名','飞行器','累计航程','速度','飞行时间'];
     for (const label of labelNames) labels.append(element('span','',label));
     const list = element('div','fk-list'); list.setAttribute('aria-label','实时舰队排名，点击可追踪飞船');
     table.append(labels,list);
@@ -190,7 +219,7 @@
     ui.entry.hidden = !inviteable || synced || status === 'connecting'; ui.table.hidden = !haveSnapshot && (status==='connecting' || !pilots.length); ui.copy.hidden = !synced;
     ui.camera.hidden = false; ui.cameraTitle.textContent = '追踪　' + (observed?.name || observed?.ship?.name || '我的飞船');
     const ids = new Set();
-    const ordered = [...pilots].sort((a,b) => (a.rank || 999999) - (b.rank || 999999) || String(a.id).localeCompare(String(b.id)));
+    const ordered = [...pilots].sort((a,b) => window.OrbitRules.compareTravel(a,b) || String(a.id).localeCompare(String(b.id)));
     drawLeaderboard(ordered, controlled, tracking, haveSnapshot, synced, me);
     ordered.forEach((pilot, i) => {
       ids.add(pilot.id);
@@ -201,26 +230,22 @@
           if (focus(pilot.id)) document.querySelector('.viewport')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});
         }), place=element('b','fk-place'), avatar=element('span','fk-avatar'), vessel=element('span','fk-vessel'),
           text=element('span','fk-vessel-text'), name=element('b','fk-name'), detail=element('small','fk-detail'),
-          progress=element('span','fk-distance'), speed=element('span','fk-speed');
-        text.append(name,detail); vessel.append(avatar,text); node.append(place,vessel,progress,speed);
-        row={node,place,avatar,name,detail,progress,speed,mark:null}; rows.set(pilot.id,row);
+          distance=flightStat('fk-distance','累计航程'), speed=flightStat('fk-speed','速度'), duration=flightStat('fk-duration','飞行时间');
+        text.append(name,detail); vessel.append(avatar,text); node.append(place,vessel,distance,speed,duration);
+        row={node,place,avatar,name,detail,distance,speed,duration,mark:null}; rows.set(pilot.id,row);
       }
-      const {node,place,avatar,name,detail,progress,speed}=row;
+      const {node,place,avatar,name,detail,distance,speed,duration}=row;
       const shipName = pilot.name || pilot.ship?.name || '无名飞行器';
       const owner = profileOf(pilot);
-      const label = owner?.username || shipName;
+      const label = owner?.fleetName || (owner?.username ? owner.username+'舰队' : shipName);
+      const username = owner?.username || '未设置用户名';
       const mark = owner ? owner.avatar : -1;
       if (mark !== row.mark) { row.mark = mark; avatar.innerHTML = owner ? window.OrbitAvatars.svg(owner.avatar) : ''; avatar.hidden = !owner; }
       place.textContent = pilot.rank ? String(pilot.rank).padStart(2,'0') : '—';
       name.textContent = label + (pilot.id === controlled ? ' · 当前' : !haveSnapshot || pilot.ownerId === ownId ? ' · 我的' : '');
-      detail.textContent = (owner ? shipName + ' · ' : '') + (pilot.online ? (phases[pilot.phase] || '在航线上') : pilot.phase==='playing' ? '自主航行' : '离线');
-      const station = window.Cosmos?.route?.[pilot.index]?.name || '航点 '+(Number(pilot.index || 0)+1);
-      const next = window.Cosmos?.route?.[window.OrbitRules.activeLeg(pilot)?.to]?.name;
-      progress.textContent = next ? station+' → '+next : station;
-      progress.title = next ? '当前航段已飞 '+(100*clamp(pilot.progress||0,0,1)).toFixed(3)+'%' : '航线终点';
-      const metersPerSecond=(Number(pilot.speed)||0)*1000;
-      speed.textContent=metersPerSecond<1000 ? metersPerSecond.toLocaleString('zh-CN',{maximumFractionDigits:1})+' m/s' : (metersPerSecond/1000).toFixed(3)+' km/s';
-      node.setAttribute('aria-label','追踪'+label+'，第'+(pilot.rank || '—')+'名');
+      detail.textContent = username;
+      const stats = setFlightStats(pilot,distance,speed,duration);
+      node.setAttribute('aria-label','追踪'+label+'，第'+(pilot.rank || '—')+'名，'+stats);
       node.setAttribute('aria-pressed',String(pilot.id === tracking));
       if (ui.list.children[i] !== node) ui.list.insertBefore(node,ui.list.children[i] || null);
     });
@@ -230,21 +255,27 @@
   function drawLeaderboard(ordered, controlled, tracking, haveSnapshot, synced, me) {
     if (!leaderboard) return;
     leaderboard.aside.dataset.connection = status;
+    leaderboard.aside.dataset.view = leaderboardView;
     const messages = {connecting:'连接共享航线中…',online:'实时同步',reconnecting:'重新连接中 · 排名待更新',offline:haveSnapshot?'共享航线离线 · 等待恢复':'本机试飞排名'};
     leaderboard.status.textContent = messages[status] || '连接共享航线中…';
     const online = synced ? new Set(ordered.filter(p => p.online).map(p => p.ownerId || p.id)).size : 0;
-    leaderboard.count.textContent = synced ? online + ' 人在线' + (me?.rank ? '　·　当前飞船第 ' + me.rank + ' 名' : '')
+    const mineOwner = world ? ownId : 'practice';
+    const visible = leaderboardView === 'mine' ? ordered.filter(p => (p.ownerId || p.id) === mineOwner) : ordered;
+    const rankNote = me?.rank ? '　·　当前飞船第 ' + me.rank + ' 名' : '';
+    leaderboard.count.textContent = leaderboardView === 'mine' ? visible.length + ' 艘我的飞船' + rankNote
+      : synced ? online + ' 人在线' + rankNote
       : status === 'offline' && !haveSnapshot ? ordered.length + ' 艘飞船' : '';
     leaderboard.rank.textContent = me?.rank ? '#' + me.rank : '';
     leaderboard.rank.hidden = !me?.rank;
-    leaderboard.list.hidden = !ordered.length;
-    leaderboard.empty.hidden = !!ordered.length;
-    if (!ordered.length) {
-      leaderboard.empty.textContent = status === 'connecting' ? '连接共享航线中…' : '暂无其他飞船';
+    leaderboard.list.hidden = !visible.length;
+    leaderboard.empty.hidden = !!visible.length;
+    leaderboard.list.setAttribute('aria-label', leaderboardView === 'mine' ? '我的飞船列表，点击可追踪飞船' : '实时舰队排名，点击可追踪飞船');
+    if (!visible.length) {
+      leaderboard.empty.textContent = status === 'connecting' ? '连接共享航线中…' : leaderboardView === 'mine' ? '本账号暂无飞船' : '暂无其他飞船';
       return;
     }
     const ids = new Set();
-    ordered.forEach((pilot, i) => {
+    visible.forEach((pilot, i) => {
       ids.add(pilot.id);
       let row = leaderboardRows.get(pilot.id);
       if (!row) {
@@ -252,26 +283,28 @@
         node.type = 'button';
         const place = element('b','lb-place'), avatar = element('span','lb-avatar'),
           identity = element('span','lb-identity'), name = element('b','lb-name'),
-          detail = element('small','lb-detail'), speed = element('span','lb-speed');
-        identity.append(name,detail); node.append(place,avatar,identity,speed); item.append(node);
+          detail = element('small','lb-detail'), metrics = element('span','lb-metrics'),
+          distance = flightStat('lb-distance','累计航程'), speed = flightStat('lb-speed','速度'), duration = flightStat('lb-duration','飞行时间');
+        metrics.append(distance,speed,duration);
+        identity.append(name,detail); node.append(place,avatar,identity,metrics); item.append(node);
         node.onclick = () => {
           if (!world) {config?.onPracticeFocus?.(pilot.id);return;}
           focus(pilot.id);
         };
-        row = {item,node,place,avatar,name,detail,speed,mark:null}; leaderboardRows.set(pilot.id,row);
+        row = {item,node,place,avatar,name,detail,distance,speed,duration,mark:null}; leaderboardRows.set(pilot.id,row);
       }
-      const {item,node,place,avatar,name,detail,speed} = row;
+      const {item,node,place,avatar,name,detail,distance,speed,duration} = row;
       const shipName = pilot.name || pilot.ship?.name || '无名飞行器';
       const owner = profileOf(pilot);
-      const label = owner?.username || shipName;
+      const label = owner?.fleetName || (owner?.username ? owner.username+'舰队' : shipName);
+      const username = owner?.username || '未设置用户名';
       const mark = owner ? owner.avatar : -1;
       if (mark !== row.mark) { row.mark = mark; avatar.innerHTML = owner ? window.OrbitAvatars.svg(owner.avatar) : ''; avatar.hidden = !owner; }
       place.textContent = pilot.rank ? String(pilot.rank).padStart(2,'0') : '—';
-      name.textContent = label + (pilot.id === controlled ? ' · 当前' : !haveSnapshot || pilot.ownerId === ownId ? ' · 我的' : '');
-      detail.textContent = (owner ? shipName + ' · ' : '') + (pilot.online ? (phases[pilot.phase] || '在航线上') : pilot.phase === 'playing' ? '自主航行' : '离线');
-      const metersPerSecond = (Number(pilot.speed) || 0) * 1000;
-      speed.textContent = metersPerSecond < 1000 ? metersPerSecond.toLocaleString('zh-CN',{maximumFractionDigits:1}) + ' m/s' : (metersPerSecond / 1000).toFixed(3) + ' km/s';
-      node.setAttribute('aria-label','追踪' + label + '，第' + (pilot.rank || '—') + '名');
+      name.textContent = label + (pilot.id === controlled ? ' · 当前' : leaderboardView === 'fleet' && (!haveSnapshot || pilot.ownerId === ownId) ? ' · 我的' : '');
+      detail.textContent = username;
+      const stats = setFlightStats(pilot,distance,speed,duration);
+      node.setAttribute('aria-label','追踪' + label + '，第' + (pilot.rank || '—') + '名，' + stats);
       node.setAttribute('aria-pressed',String(pilot.id === tracking));
       node.dataset.self = String(pilot.id === controlled);
       if (leaderboard.list.children[i] !== item) leaderboard.list.insertBefore(item,leaderboard.list.children[i] || null);
@@ -498,9 +531,9 @@
   }
   window.addEventListener('online',()=>{if(config&&!isOnline())attempt();});
   document.addEventListener('visibilitychange',()=>{if(config&&!document.hidden && autoConnect) {if(!watch)attempt();else tick();}});
-  async function setProfile(username, avatar) {
+  async function setProfile(profile) {
     if (!isOnline()) return false;
-    try { await enqueue({type:'profile', username, avatar}); return true; } catch { return false; }
+    try { await enqueue({type:'profile', ...profile}); return true; } catch { return false; }
   }
   window.Fleet={connect,action,requestId,createShip,remove,control,setProfile,refresh:draw,ownerId:()=>ownId,current:()=>world,available:isOnline,network:()=>networkAllowed,fresh:()=>freshIdentity,id:currentId,focusId:()=>selected||currentId(),focus,camera:activeCam,setCamera,leaderboard:()=>!!leaderboard&&!leaderboard.panel.hidden};
 }());

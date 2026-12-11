@@ -646,7 +646,7 @@ body:has(#body-search-results:not([hidden])) .sky-header{z-index:6}
 .garage-avatar { width: 30px; height: 30px; }
 .nearby-identity { flex: 1 1 0; }
 
-.profile-dialog { width: min(560px, calc(100% - 28px)); }
+.profile-dialog { width: min(560px, calc(100% - 28px)); overflow-y: auto; }
 .profile-body { display: grid; gap: 16px; padding: 18px 24px 24px; }
 .profile-preview { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #2c3946; border-radius: 9px; background: #16202d; }
 .profile-preview-avatar { width: 44px; height: 44px; }

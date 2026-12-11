@@ -3,6 +3,7 @@
 (() => {
   'use strict';
   const TAU=Math.PI*2, geometries=new Map(),images={},failed=new WeakSet();
+  const smoothstep=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
   const textures=['earth-clouds-baked.jpg','moon-map.jpg',null,'mars-hd-map.jpg','venus-map.jpg','mercury-map.jpg',null,null,null,'jupiter-hd-map.jpg','saturn-hd-map.jpg','uranus-map.jpg','neptune-map.jpg','pluto-map.jpg'];
   for(const [i,file] of textures.entries()){
     if(file){const im=new Image();im.onload=()=>images[i]=im;im.src='assets/'+file;}
@@ -16,7 +17,108 @@
     return name?(window.CelestialArt?.resolve?.(name,o.parent?.name||o.parent)||name):null;
   }
   function generatedImage(o,role){const name=artName(o);return name?window.CelestialArt?.texture?.(name,role)||null:null;}
-  function surfaceImage(o){return o.kind===0?generatedImage(o,'surface')||images[o.id]||null:null;}
+  function surfaceImage(o){
+    if(o.kind===0){
+      if(images[o.id])return images[o.id];
+      const observed=observationSurfaceImage(o);
+      return observed||generatedImage(o,'surface')||null;
+    }
+    // Stars use a continuous procedural photosphere. A face-on photo pinned to
+    // the sphere drags its black sky and its own dark centre onto the silhouette
+    // at grazing angles, so the flat image stays in the dossier instead.
+    return null;
+  }
+  const projectedImages=new WeakMap();
+  function observationSurfaceImage(o){
+    const name=artName(o),media=window.CelestialMedia?.get?.(name);
+    return media?.kind==='observation'?projectedSphereImage(window.CelestialMedia?.texture?.(name),generatedImage(o,'surface')):null;
+  }
+  function projectedSphereImage(source,backSource=null){
+    if(!source)return null;
+    let variants=projectedImages.get(source);if(!variants){variants=new Map();projectedImages.set(source,variants);}
+    const cacheKey=backSource||null;if(variants.has(cacheKey))return variants.get(cacheKey);
+    const width=source.naturalWidth||source.width,height=source.naturalHeight||source.height;
+    if(!width||!height)return null;
+    const scale=Math.min(1,1200/Math.max(width,height)),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+    const input=document.createElement('canvas');input.width=w;input.height=h;
+    const read=input.getContext('2d',{willReadFrequently:true});read.drawImage(source,0,0,w,h);
+    let pixels;
+    try{pixels=read.getImageData(0,0,w,h).data;}catch{return source;}
+    let x0=w,y0=h,x1=-1,y1=-1;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,l=pixels[i]*.2126+pixels[i+1]*.7152+pixels[i+2]*.0722;if(pixels[i+3]>12&&l>10){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}}
+    const side=Math.max(1,Math.ceil(Math.max(x1>=x0?x1-x0+1:Math.min(w,h),y1>=y0?y1-y0+1:Math.min(w,h))*1.025));
+    const cx=x1>=x0?(x0+x1+1)/2:w/2,cy=y1>=y0?(y0+y1+1)/2:h/2;
+    const square=document.createElement('canvas');square.width=square.height=512;
+    const squareCtx=square.getContext('2d',{willReadFrequently:true});
+    squareCtx.drawImage(input,cx-side/2,cy-side/2,side,side,0,0,512,512);
+    const sourcePixels=squareCtx.getImageData(0,0,512,512).data,sourceAt=(x,y,k)=>{
+      const px=Math.max(0,Math.min(511,x*511)),py=Math.max(0,Math.min(511,y*511)),x0=Math.floor(px),y0=Math.floor(py),x1=Math.min(511,x0+1),y1=Math.min(511,y0+1),fx=px-x0,fy=py-y0;
+      const a=sourcePixels[(y0*512+x0)*4+k],b=sourcePixels[(y0*512+x1)*4+k],c=sourcePixels[(y1*512+x0)*4+k],d=sourcePixels[(y1*512+x1)*4+k];
+      return (a+(b-a)*fx)*(1-fy)+(c+(d-c)*fx)*fy;
+    };
+    // The source is composed with its own light fading into pure black sky.
+    // Measure where that light ends so the sphere samples the last bright ring
+    // instead of the background, then extend the ring outward over the limb.
+    const bins=64,ringSum=new Float64Array(bins),ringCount=new Float64Array(bins);
+    for(let y=0;y<512;y+=4)for(let x=0;x<512;x+=4){
+      const dx=(x+.5-256)/256,dy=(y+.5-256)/256,r=Math.hypot(dx,dy);if(r>=1)continue;
+      const b=Math.min(bins-1,Math.floor(r*bins)),i=(y*512+x)*4;
+      ringSum[b]+=sourcePixels[i]*.2126+sourcePixels[i+1]*.7152+sourcePixels[i+2]*.0722;ringCount[b]++;
+    }
+    const ringMean=Array.from(ringSum,(v,i)=>ringCount[i]?v/ringCount[i]:0);
+    const core=Math.max(8,[...ringMean.slice(0,10)].sort((a,b)=>a-b)[5]||0),threshold=core*.42;
+    let discR=.86;
+    for(let b=0;b<bins;b++)if(ringMean[b]>=threshold)discR=Math.min(.98,(b+1)/bins);
+    discR=Math.max(.5,discR);
+    const limbStart=Math.min(.55,discR*.62);
+    // One side of a composed image is often darker than the other. The limb must
+    // read as the star's own photosphere all the way round, so collect the bright
+    // ring tone and let the outermost band resolve toward it.
+    let lr=0,lg=0,lb=0,lw=0;
+    for(let y=0;y<512;y+=2)for(let x=0;x<512;x+=2){
+      const dx=(x+.5-256)/256,dy=(y+.5-256)/256;if(Math.abs(Math.hypot(dx,dy)-limbStart)>.035)continue;
+      const i=(y*512+x)*4,l=sourcePixels[i]*.2126+sourcePixels[i+1]*.7152+sourcePixels[i+2]*.0722,w=l*l+1;
+      lr+=sourcePixels[i]*w;lg+=sourcePixels[i+1]*w;lb+=sourcePixels[i+2]*w;lw+=w;
+    }
+    const limbTone=lw?[lr/lw,lg/lw,lb/lw]:null;
+    // Convert the face-on image into an equirectangular sphere map. The visible
+    // hemisphere reproduces the image; the far hemisphere is a mirrored inference.
+    const mw=1024,mh=512,map=document.createElement('canvas');map.width=mw;map.height=mh;
+    const mapCtx=map.getContext('2d',{willReadFrequently:true}),out=mapCtx.createImageData(mw,mh),data=out.data;
+    let backPixels=null;
+    if(backSource){const base=document.createElement('canvas');base.width=mw;base.height=mh;base.getContext('2d').drawImage(backSource,0,0,mw,mh);try{backPixels=base.getContext('2d',{willReadFrequently:true}).getImageData(0,0,mw,mh).data;}catch{backPixels=null;}}
+    for(let y=0;y<mh;y++){
+      const latitude=(.5-y/(mh-1))*Math.PI,cosLat=Math.cos(latitude),qy=Math.sin(latitude);
+      for(let x=0;x<mw;x++){
+        // globe() stores longitude zero on +X; the face-on camera is at +Z.
+        const longitude=x/mw*Math.PI*2,qx=Math.cos(longitude)*cosLat,qz=Math.sin(longitude)*cosLat,index=(y*mw+x)*4;
+        const photoWeight=backPixels?smoothstep((qz+.12)/.34):1;
+        const radius=Math.hypot(qx,qy),limb=smoothstep((radius-limbStart)/Math.max(.001,1-limbStart));
+        const sampleR=radius>.0001?Math.min(radius,discR):0,sampleScale=radius>.0001?sampleR/radius:1;
+        const ringScale=radius>.0001?limbStart/radius:1;
+        const px=.5+qx*sampleScale*.5,py=.5-qy*sampleScale*.5,rx=.5+qx*ringScale*.5,ry=.5-qy*ringScale*.5;
+        const tone=smoothstep((radius-.45)/.55),edge=[0,0,0];
+        for(let channel=0;channel<3;channel++){
+          const front=sourceAt(px,py,channel),ring=sourceAt(rx,ry,channel);
+          const rim=limbTone?ring+(limbTone[channel]-ring)*tone:ring;
+          edge[channel]=front+(rim-front)*limb;
+        }
+        // The composed image carries its own fade to black; keep the photosphere
+        // continuous by lifting only the regions far below the star's core light.
+        const floor=core*.80,edgeLum=edge[0]*.2126+edge[1]*.7152+edge[2]*.0722;
+        if(limbTone&&edgeLum<floor){
+          const w=.90*smoothstep((floor-edgeLum)/Math.max(1,floor*.55));
+          for(let channel=0;channel<3;channel++)edge[channel]+=(limbTone[channel]-edge[channel])*w;
+        }
+        for(let channel=0;channel<3;channel++){
+          const back=backPixels?backPixels[index+channel]:edge[channel];
+          data[index+channel]=back+(edge[channel]-back)*photoWeight;
+        }
+        data[index+3]=255;
+      }
+    }
+    mapCtx.putImageData(out,0,0);variants.set(cacheKey,map);return map;
+  }
   function starColor(record){
     if(record.color)return tint(record.color);
     const spectral=String(record.spectral||record.spectralType||'').trim().toUpperCase();
@@ -277,7 +379,11 @@
        if(worldId==9.){float spot=length((vt-vec2(.69,.42))*vec2(16.,32.));color=mix(vec3(.80,.37,.21)*(1.+.10*cos(spot*26.)),color,smoothstep(.64,1.,spot));}
       }else color*=.58+.55*n1+.19*n2+.13*n3;
     }
-    if(kind>1.5){float granules=.88+.12*noise(vlocal*65.);float limb=.66+.34*pow(abs(n.z),.38);gl_FragColor=vec4(color*granules*limb,alpha);return;}
+    if(kind>1.5){float limb=.62+.38*pow(abs(n.z),.42);
+      float g1=noise(vlocal*17.+worldId*2.7),g2=noise(vlocal*61.-worldId*1.9),g3=noise(vlocal*6.+worldId*4.3);
+      float granules=.84+.10*g1+.05*g2+.04*g3;
+      vec3 tone=mix(color*vec3(.97,1.,1.02),color*vec3(1.03,.99,.94),g1);
+      gl_FragColor=vec4(tone*granules*limb,alpha);return;}
     if(kind>.5)diffuse=.46+.56*abs(l);
     color*=pow(diffuse,.78);
     if(worldId==0.)color+=vec3(.08,.35,.77)*pow(1.-abs(n.z),3.8)*(.30+.70*max(0.,l));
@@ -392,7 +498,7 @@
   function imageId(image){if(!image)return 0;if(!imageIds.has(image))imageIds.set(image,nextImageId++);return imageIds.get(image);}
   function imageSamples(im){
     if(!im)return null;if(sampled.has(im)){const data=sampled.get(im);sampled.delete(im);sampled.set(im,data);return data;}
-    const tile=document.createElement('canvas');tile.width=Math.min(1400,im.naturalWidth);tile.height=Math.round(tile.width*im.naturalHeight/im.naturalWidth);
+    const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height,tile=document.createElement('canvas');tile.width=Math.min(1400,iw);tile.height=Math.round(tile.width*ih/iw);
     const ctx=tile.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0,tile.width,tile.height);
     let data=null;try{data=ctx.getImageData(0,0,tile.width,tile.height);}catch{/* file: images may only be drawn, not read */}
     while(sampled.size>=8)sampled.delete(sampled.keys().next().value);
@@ -443,7 +549,7 @@
         const exposure=o.id===28?.77+.23*nz**.4:o.kind===2?.66+.34*nz**.38:.17+.95*Math.max(0,-nx*.56-ny*.49+nz*.68);
         const grain=band?.9+.11*Math.sin(qy*61+Math.sin(qz*15))+.08*Math.sin(qy*27):
           .8+.15*Math.sin(qx*14+Math.sin(qy*13)*2)+.09*Math.sin(qz*29+qy*31);
-        const src=data?(Math.min(data.height-1,Math.floor(v*data.height))*data.width+Math.floor(u*data.width))*4:0;
+        const src=data?(Math.min(data.height-1,Math.floor(v*data.height))*data.width+Math.min(data.width-1,Math.floor(u*data.width)))*4:0;
         const i=(y*size+x)*4;
         if(o.id===28&&!data){
           const cell=.52+.15*Math.sin(qx*79+Math.sin(qy*94)*1.7)+.13*Math.sin(qz*164-qy*71)+.12*Math.cos(qx*22+qz*19);
@@ -535,6 +641,15 @@
     }
     drawSoftware(c,s,list);return 'Canvas';
   }
+  // A textured star ends at the sphere silhouette; a soft atmospheric halo
+  // carries the limb into the sky instead of leaving a cut-out edge.
+  function starHalo(ctx,scene,record,radius,p,focal){
+    const hex=/^#[0-9a-f]{6}$/i.test(record.color||'')?record.color:'#ffcf9b',c=tint(hex).map(v=>Math.round(v*255)).join(',');
+    const f=focal/Math.max(1,focal-p[2]),cx=scene.ox+p[0]*f,cy=scene.oy+p[1]*f,R=Math.max(1,radius*f);
+    const g=ctx.createRadialGradient(cx,cy,R*.82,cx,cy,R*1.55);
+    g.addColorStop(0,`rgba(${c},.28)`);g.addColorStop(.45,`rgba(${c},.09)`);g.addColorStop(1,`rgba(${c},0)`);
+    ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,R*1.55,0,TAU);ctx.fill();ctx.restore();
+  }
   function drawFocused(ctx,s,record,bounds,t=0){
     if(!record||!bounds||bounds.w<=0||bounds.h<=0)return null;
     const yaw=(Number.isFinite(s.yaw)?s.yaw:.35)-.35,pitch=(Number.isFinite(s.pitch)?s.pitch:1.1)-1.1;
@@ -564,7 +679,10 @@
     const scene={w:s.w||bounds.x+bounds.w,h:s.h||bounds.y+bounds.h,focal,
       ox:bounds.x+bounds.w/2-(x0+x1)/2,oy:bounds.y+bounds.h/2-(y0+y1)/2,solidBounds:bounds};
     ctx.save();ctx.globalCompositeOperation='source-over';ctx.beginPath();ctx.rect(bounds.x,bounds.y,bounds.w,bounds.h);ctx.clip();
-    try{return draw(ctx,scene,[{...record,id,kind,name,p,r:radius,m,color:record.color||((kind==='star'||kind==='neutronstar')?null:'#a5b0b5')}]);}
+    try{
+      if(kind==='star'||kind==='neutronstar')starHalo(ctx,scene,record,radius,p,focal);
+      return draw(ctx,scene,[{...record,id,kind,name,p,r:radius,m,color:record.color||((kind==='star'||kind==='neutronstar')?null:'#a5b0b5')}]);
+    }
     finally{ctx.restore();}
   }
   window.Universe3D={draw,drawFocused,meshInfo,probeGeometry:probeMesh};

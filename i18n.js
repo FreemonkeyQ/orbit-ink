@@ -226,6 +226,12 @@
 
     // Profile
     '设置飞行员资料': 'Set up pilot profile',
+    '我的设置': 'My settings',
+    '舰队名称': 'Fleet name',
+    '保存设置': 'Save settings',
+    '（未命名舰队）': '(unnamed fleet)',
+    '未设置用户名': 'Username not set',
+    '请填写舰队名称，或点「随机」。': 'Enter a fleet name, or press Random.',
     '其他飞行员看到的身份': 'How other pilots see you',
     '用户名': 'Username',
     '随机': 'Random',

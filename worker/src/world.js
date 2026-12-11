@@ -61,7 +61,11 @@ function canonProfile(value) {
   const username = typeof value?.username === 'string' ? value.username.trim() : '';
   if (!username || username.length > 24 || /[\u0000-\u001f\u007f]/.test(username)) throw error(400, '用户名需为 1 至 24 字。');
   if (!Number.isInteger(value.avatar) || value.avatar < 0 || value.avatar > 99) throw error(400, '头像编号需为 0 至 99。');
-  return { username, avatar: value.avatar };
+  let fallback = '';
+  for (const character of Array.from(username)) { if (fallback.length + character.length > 22) break; fallback += character; }
+  const fleetName = typeof value?.fleetName === 'string' && value.fleetName.trim() ? value.fleetName.trim() : fallback + '舰队';
+  if (fleetName.length > 24 || /[\u0000-\u001f\u007f]/.test(fleetName)) throw error(400, '舰队名称需为 1 至 24 字。');
+  return { fleetName, username, avatar: value.avatar };
 }
 
 export class World {

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const volumes = new Map(), contexts = new WeakMap(), active = new Map(), references = new Map();
+  const volumes = new Map(), contexts = new WeakMap(), active = new Map();
   const workerSource = new URL('celestial-volume-worker.js', document.currentScript?.src || document.baseURI).href;
   let manifest = {objects: {}}, revision = 0;
   const vertex = 'attribute vec2 position; varying vec2 uv; void main(){uv=position*.5+.5;gl_Position=vec4(position,0.,1.);}';
@@ -68,16 +68,6 @@
     void main(){vec2 d=gl_PointCoord-.5;float r=dot(d,d);if(r>.25)discard;float a=exp(-r*20.);result=vec4(color*a,a);}`;
   function changed() {revision++; window.CelestialUI?.invalidate?.();}
   function get(name) {return manifest.objects[name] || null;}
-  function reference(entry) {
-    if(entry.split) {if(!entry.source)return null;}
-    else if(entry.colourMapping==='voxel-xyz')return null;
-    if(!entry.split&&((entry.name!=='银河系中心'&&!['galaxy','nebula','cluster','region'].includes(entry.kind))||['奥尔特云','日球层顶'].includes(entry.name)))return null;
-    const path=entry.colourReference||entry.source;if(!path)return null;
-    let item=references.get(path);
-    if(!item){const image=new Image();item={image,ready:false};references.set(path,item);image.decoding='async';image.onload=()=>{item.ready=true;changed();};image.onerror=()=>{item.failed=true;changed();};image.src=path;}
-    references.delete(path);references.set(path,item);while(references.size>8)references.delete(references.keys().next().value);
-    return item.ready?item.image:null;
-  }
   function has(name) {return get(name)?.representation === 'volume';}
   function load(name, highEnergy = false) {
     const base = get(name);
@@ -90,25 +80,28 @@
     if (!volume) {
       volume = {key, entry, loading: true, data: null, error: null, version: 0, generated: false, fallback: false};
       volumes.set(key, volume);
-      const loadFallback = () => fetch(entry.path).then(response => {
-        if (!response.ok) throw Error('三维体积加载失败');
-        return response.blob();
-      }).then(async blob => {
-        const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'));
-        const data = new Uint8Array(await new Response(stream).arrayBuffer());
-        if (data.byteLength !== entry.byteLength) throw Error('三维体积数据长度不符');
-        if (volume.generated) return;
-        volume.data = data; volume.entry = {...entry, split: false}; volume.fallback = true; volume.loading = false; volume.version++; changed();
-      }).catch(error => {if (!volume.generated) {volume.error = error.message; volume.loading = false; changed();}});
+      let fallbackStarted = false;
+      const loadFallback = () => {
+        if (fallbackStarted) return;
+        fallbackStarted = true;
+        fetch(entry.path).then(response => {
+          if (!response.ok) throw Error('三维体积加载失败');
+          return response.blob();
+        }).then(async blob => {
+          const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'));
+          const data = new Uint8Array(await new Response(stream).arrayBuffer());
+          if (data.byteLength !== entry.byteLength) throw Error('三维体积数据长度不符');
+          if (volume.generated) return;
+          volume.data = data; volume.entry = {...entry, split: false}; volume.fallback = true; volume.loading = false; volume.version++; changed();
+        }).catch(error => {if (!volume.generated) {volume.error = error.message; volume.loading = false; changed();}});
+      };
       if (entry.generator && !entry.hero && !entry.highEnergyEnabled && window.CelestialVolumeGenerator) {
-        reference(entry);
-        loadFallback();
         window.CelestialVolumeGenerator.generate(entry).then(result => {
-          if (!result) return;
+          if (!result) {loadFallback();return;}
           volume.data = result.data;
-          volume.entry = {...entry, source: result.referenceSource || entry.source, referenceSource: result.referenceSource || entry.source, geometryOrigin: result.geometryOrigin, grid: result.grid, bounds: result.bounds, byteLength: result.byteLength, physical: true, generated: true, split: !!result.split, stars: result.stars || entry.stars, referenceRect: result.referenceRect};
+          volume.entry = {...entry, source: result.referenceSource || entry.source, referenceSource: result.referenceSource || entry.source, observation: !!result.observation, referenceTexture: result.referenceTexture, geometryOrigin: result.geometryOrigin, grid: result.grid, bounds: result.bounds, byteLength: result.byteLength, physical: true, generated: true, split: !!result.split, stars: result.stars || entry.stars, referenceRect: result.referenceRect};
           volume.generated = true; volume.fallback = false; volume.loading = false; volume.error = null; volume.version++; changed();
-        }).catch(error => {volume.generatedError = error.message;});
+        }).catch(error => {volume.generatedError = error.message;loadFallback();});
       } else {
         loadFallback();
       }
@@ -119,7 +112,7 @@
       if (!old) break;
       volumes.delete(old);
     }
-    return volume.data ? volume : null;
+    return volume;
   }
   function rotation(yaw, pitch) {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -327,6 +320,17 @@
   function draw(ctx, s, bounds, record) {
     const name = record.artKey || record.name, volume = load(name, s.galaxyHighEnergy === true);
     if (!volume) return false;
+    if (!volume.data) {
+      ctx.save();
+      ctx.fillStyle = '#020406'; ctx.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#d5e3ec'; ctx.font = '600 14px system-ui';
+      ctx.fillText(volume.error ? '三维体积暂不可用' : '正在生成统一的三维重建', bounds.x + bounds.w / 2, bounds.y + bounds.h / 2 - 7);
+      ctx.fillStyle = '#91a7b5'; ctx.font = '11px system-ui';
+      ctx.fillText(volume.error || '完成后可在基准视角附近拖动查看深度', bounds.x + bounds.w / 2, bounds.y + bounds.h / 2 + 17);
+      ctx.restore();
+      return true;
+    }
     let state = contexts.get(ctx.canvas);
     if (!state || state.restore) {
       if (state?.worker) {state.worker.onmessage = null; state.worker.onerror = null; state.worker.terminate();}
@@ -336,12 +340,11 @@
     const yaw = (s.yaw ?? .35) - .35, pitch = (s.pitch ?? 1.1) - 1.1;
     const matrix = inverse(rotation(yaw, pitch)), aspect = bounds.w / bounds.h, box = volume.entry.bounds;
     const focal = 3.2 * .78 / Math.max(box[1], box[0] / aspect) * Math.max(.2, s.deepZoom || 1);
-    // A reference photograph is a projection from one observing direction.
-    // Applying it after a large camera turn creates the familiar pasted-image
-    // slab. Use it only near the recorded orientation; elsewhere show volume.
-    const referenceView = Math.cos(yaw) * Math.cos(pitch) > .8;
-    const colour=referenceView?reference(volume.entry):null,pose=[volume.key,yaw,pitch,focal,bounds.w,bounds.h,volume.version||0,colour?.src||''].join('/');
-    const cap = state.gl || (volume.entry.split && !state.splitUnavailable) ? (window.innerWidth < 760 ? 1024 : 2048) : 112;
+    // Registered observation pixels anchor the baseline appearance and remain
+    // attached to the same inferred depth surface through the limited 10° arc.
+    const colour=volume.entry.observation ? volume.entry.referenceTexture : null,pose=[volume.key,yaw,pitch,focal,bounds.w,bounds.h,volume.version||0].join('/');
+    const workerCap = typeof Worker === 'function' && !state.workerFailed ? 224 : 96;
+    const cap = state.gl || (volume.entry.split && !state.splitUnavailable) ? (window.innerWidth < 760 ? 1024 : 2048) : workerCap;
     const pixelRatio = state.gl || (volume.entry.split && !state.splitUnavailable) ? Math.min(2, window.devicePixelRatio || 1) : 1;
     const scale = Math.min(pixelRatio, cap / bounds.w, cap / bounds.h);
     let width = Math.max(24, Math.round(bounds.w * scale)), height = Math.max(24, Math.round(bounds.h * scale));
@@ -356,7 +359,7 @@
         try {
           const splitFrame = pose + '/' + width + '/' + height;
           if (state.splitFrame !== splitFrame) {renderSplit(state.split, volume, matrix, focal, aspect, width, height, colour); state.splitFrame = splitFrame;}
-          image = state.split.canvas; volume.backend = 'WebGL2 3D volume raymarch'; volume.renderWidth = width; volume.referenceWidth = colour?.naturalWidth || 0;
+          image = state.split.canvas; volume.backend = 'WebGL2 3D volume raymarch'; volume.renderWidth = width; volume.referenceWidth = colour?.width || 0;
         } catch (error) {volume.gpuError = error.message; state.splitUnavailable = true; state.split = null;}
       }
     }
@@ -383,14 +386,17 @@
       } catch (error) {state.gl = null; volume.gpuError = error.message;}
     }
     if (!image) {
-      width = Math.min(typeof Worker === 'function' && !state.workerFailed ? 112 : 64, width); height = Math.max(24, Math.round(width / aspect));
-      const key = [volume.key, Math.round(yaw / .045), Math.round(pitch / .045), Math.round(focal / .04), width, height].join('/');
+      const workerReady = typeof Worker === 'function' && !state.workerFailed;
+      width = Math.min(workerReady ? 224 : 96, width); height = Math.max(24, Math.round(width / aspect));
+      const angleStep = workerReady ? .02 : .045;
+      const key = [volume.key, Math.round(yaw / angleStep), Math.round(pitch / angleStep), Math.round(focal / .04), width, height].join('/');
       image = cpu(state, volume, matrix, focal, width, height, key, volume.key);
       if (!image) return false;
       volume.backend = state.worker ? 'Canvas volume raymarch worker' : 'Canvas volume raymarch';
     }
     ctx.save(); ctx.fillStyle = '#020406'; ctx.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(image, bounds.x, bounds.y, bounds.w, bounds.h); ctx.restore();
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(image, bounds.x, bounds.y, bounds.w, bounds.h);
+    ctx.restore();
     return true;
   }
   function project(name, s, bounds, point) {
@@ -400,8 +406,8 @@
     return {x:bounds.x+bounds.w/2+p[0]*factor,y:bounds.y+bounds.h/2-p[1]*factor,depth:p[2]};
   }
   function info(name) {
-    const base = get(name), live = volumes.get(active.get(name) || name), entry = live?.entry || base, ref = entry?.source ? references.get(entry.source) : null;
-    return entry ? {representation: entry.representation, reconstruction: entry.reconstruction || null, colourMapping: entry.colourMapping || 'reference-projection', physical: !!entry.physical, split: !!entry.split, generated: !!entry.generated, fallback: !!live?.fallback, stellarClumps: entry.stars?.length || 0, grid: entry.grid || null, bounds: entry.bounds || null, varianceXYZ: entry.varianceXYZ || null, geometryOrigin: entry.geometryOrigin, highEnergy: !!entry.highEnergyEnabled, backend: live?.backend || null, ready: entry.representation === 'volume' ? !!live?.data : true, error: live?.error || live?.generatedError || null, gpuError: live?.gpuError || null, referenceSource: entry.source || null, referenceReady: !!ref?.ready, referenceFailed: !!ref?.failed, cpuMs: live?.cpuMs || null, renderWidth:live?.renderWidth||0,referenceWidth:live?.referenceWidth||0,cacheSize: volumes.size} : null;
+    const base = get(name), live = volumes.get(active.get(name) || name), entry = live?.entry || base;
+    return entry ? {representation: entry.representation, reconstruction: entry.reconstruction || null, colourMapping: entry.observation ? 'observation-registered' : 'inferred-volume', physical: !!entry.physical, observation: !!entry.observation, split: !!entry.split, generated: !!entry.generated, fallback: !!live?.fallback, stellarClumps: entry.stars?.length || 0, grid: entry.grid || null, bounds: entry.bounds || null, varianceXYZ: entry.varianceXYZ || null, geometryOrigin: entry.geometryOrigin, highEnergy: !!entry.highEnergyEnabled, backend: live?.backend || null, ready: entry.representation === 'volume' ? !!live?.data : true, error: live?.error || live?.generatedError || null, gpuError: live?.gpuError || null, referenceSource: entry.referenceSource || entry.source || null, cpuMs: live?.cpuMs || null, renderWidth:live?.renderWidth||0,referenceWidth:live?.referenceWidth||0,cacheSize: volumes.size} : null;
   }
   window.CelestialVolume = {get, has, load, draw, info, project, revision: () => revision, rotation};
   fetch('assets/celestial-volumes.json').then(response => {if (!response.ok) throw Error('三维目录不可用'); return response.json();}).then(data => {manifest = data; changed();}).catch(() => {changed();});

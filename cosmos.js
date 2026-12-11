@@ -958,13 +958,16 @@
   function deepTarget(s){return s.deepObject || route[s.body];}
   function isDeepScene(s){return s.mode==='body'&&(s.deepObject||window.CelestialVolume?.get?.(deepTarget(s)?.artKey||deepTarget(s)?.name)||window.DeepSystem?.has(deepTarget(s)?.name)||window.DeepView?.has(deepTarget(s)?.name));}
   const diffuseTurnLimit=10*Math.PI/180;
-  function isDiffuseDeepTarget(s){return isDeepScene(s)&&['nebula','region','galaxy'].includes(String(deepTarget(s)?.kind||'').toLowerCase());}
-  function nebulaRotationBase(s){return window.DeepSystem?.has(deepTarget(s)?.name)?{yaw:.28,pitch:1.22}:{yaw:.35,pitch:1.1};}
+  // Constrain diffuse structures whose reverse side is only inferred. Solid
+  // spheres (stars and neutron stars included) remain freely rotatable.
+  function isBoundedDeepTarget(s){return isDeepScene(s)&&['nebula','region','galaxy','cluster','blackhole','quasar'].includes(String(deepTarget(s)?.kind||'').toLowerCase());}
+  function boundedRotationBase(s){return window.DeepSystem?.has(deepTarget(s)?.name)?{yaw:.28,pitch:1.22}:{yaw:.35,pitch:1.1};}
   function rotateDeep(s,dx,dy){
-    if(isDiffuseDeepTarget(s)){
-      const base=nebulaRotationBase(s);
-      s.yaw=clamp(s.yaw+dx*.006,base.yaw-diffuseTurnLimit,base.yaw+diffuseTurnLimit);
-      s.pitch=clamp(s.pitch-dy*.006,base.pitch-diffuseTurnLimit,base.pitch+diffuseTurnLimit);
+    if(isBoundedDeepTarget(s)){
+      const base=boundedRotationBase(s);
+      const yawStep=2*diffuseTurnLimit/Math.max(1,s.w),pitchStep=2*diffuseTurnLimit/Math.max(1,s.h);
+      s.yaw=clamp(s.yaw+dx*yawStep,base.yaw-diffuseTurnLimit,base.yaw+diffuseTurnLimit);
+      s.pitch=clamp(s.pitch-dy*pitchStep,base.pitch-diffuseTurnLimit,base.pitch+diffuseTurnLimit);
       return;
     }
     const deep=isDeepScene(s);
@@ -1252,10 +1255,8 @@
       if(isDeepScene(s)){
         const next=clamp((s.deepZoom||1)/multiple,.55,4);
         s.deepZoom=next;
-        if(multiple>1&&next<=.58){restoreCamera(s);}
         report(s);return;
       }
-      if(multiple>1.5){restoreCamera(s);report(s);return;}
     }
     // One continuous camera: the wheel takes over from any running preset fly-to.
     s.camera=null;s.view=null;s.isFit=false;
@@ -1270,10 +1271,11 @@
       if(!isDeepScene(s))return;
       if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
         e.preventDefault();e.stopPropagation();
-        if(isDiffuseDeepTarget(s)){
-          const base=nebulaRotationBase(s);
-          s.yaw=clamp(s.yaw+(e.key==='ArrowLeft'?.08:e.key==='ArrowRight'?-.08:0),base.yaw-diffuseTurnLimit,base.yaw+diffuseTurnLimit);
-          s.pitch=clamp(s.pitch+(e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0),base.pitch-diffuseTurnLimit,base.pitch+diffuseTurnLimit);
+        if(isBoundedDeepTarget(s)){
+          const base=boundedRotationBase(s);
+          const step=diffuseTurnLimit/5;
+          s.yaw=clamp(s.yaw+(e.key==='ArrowLeft'?step:e.key==='ArrowRight'?-step:0),base.yaw-diffuseTurnLimit,base.yaw+diffuseTurnLimit);
+          s.pitch=clamp(s.pitch+(e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0),base.pitch-diffuseTurnLimit,base.pitch+diffuseTurnLimit);
         }else{
           s.yaw+=e.key==='ArrowLeft'?-.08:e.key==='ArrowRight'?.08:0;
           s.pitch=clamp(s.pitch+(e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0),-Math.PI,Math.PI);
@@ -1289,8 +1291,8 @@
       if(s.mode==='body'){
         s.observationOverride='structure';
         const target=deepTarget(s),reconstructed=!!window.CelestialVolume?.get?.(target?.artKey||target?.name);
-        if(reconstructed&&target?.kind==='nebula'){
-          const base=nebulaRotationBase(s),offset=v==='oblique'?.18:0;
+        if(isBoundedDeepTarget(s)){
+          const base=boundedRotationBase(s),offset=v==='oblique'?diffuseTurnLimit:0;
           s.pitch=base.pitch-offset;s.yaw=base.yaw+offset;
         }else if(reconstructed){s.pitch=v==='top'?1.1+Math.PI/2:v==='oblique'?.7:1.1;s.yaw=.35+(v==='side'?Math.PI/2:v==='back'?Math.PI:v==='oblique'?.5:0);}
         else{s.pitch=v==='top'?1.48:v==='side'?.12:.86;s.yaw=v==='top'?.35:.55;}
@@ -1607,9 +1609,14 @@
     const v=Math.max(0,Number(speed)||0);
     return v<1?Math.round(v*1000)+' m/s':v.toLocaleString('zh-CN',{maximumSignificantDigits:3})+' km/s';
   }
+  function pilotProfile(s,p){return s.fleet?.profiles?.[p.ownerId]||s.fleet?.profile||null;}
+  function pilotFleetName(s,p){
+    const profile=pilotProfile(s,p);
+    return profile?.fleetName||(profile?.username?profile.username+'舰队':p.name||p.ship?.name||'飞船');
+  }
+  function pilotUsername(s,p){return pilotProfile(s,p)?.username||'未设置用户名';}
   function callSign(s,p){
-    const ownerProfile=s.fleet?.profiles?.[p.ownerId]||s.fleet?.profile;
-    const name=Array.from(ownerProfile?.username||p.name||p.ship?.name||'飞船').slice(0,s.w<510?5:8).join('');
+    const name=Array.from(pilotFleetName(s,p)).slice(0,s.w<510?5:8).join('');
     const owner=s.ownerId!=null&&p.ownerId===s.ownerId;
     const prefix=p.id===s.selfId?'我·':owner?'我的·':'';
     return (p.id===s.focusId&&p.id!==s.selfId?'◎ ':'')+prefix+name+'  #'+(p.rank||'—');
@@ -1665,12 +1672,13 @@
       const range=distance<.001?'同位':nearLength(distance);
       const status=p.online===false?' · 离线':'';
       const metrics=window.OrbitRules.flightLabels(p),flight=window.OrbitRules.flightMetrics(p);
-      const detail=metrics.speed+status+(item.deep?' · 深空':p.id===s.focusId?'':' · '+arrow+range);
+      const detail=pilotUsername(s,p);
+      const speedLine=metrics.speed+status+(item.deep?' · 深空':p.id===s.focusId?'':' · '+arrow+range);
       const distanceLine='已航行 '+metrics.distance,timeLine='用时 '+metrics.duration;
-      c.font=titleFont;let textWidth=c.measureText(title).width;c.font=dataFont;for(const text of [detail,distanceLine,timeLine])textWidth=Math.max(textWidth,c.measureText(text).width);
-      const box=badgePosition(pin,Math.ceil(textWidth)+glyph+14,57,blocks,area,previous.get(p.id));
+      c.font=titleFont;let textWidth=c.measureText(title).width;c.font=dataFont;for(const text of [detail,speedLine,distanceLine,timeLine])textWidth=Math.max(textWidth,c.measureText(text).width);
+      const box=badgePosition(pin,Math.ceil(textWidth)+glyph+14,70,blocks,area,previous.get(p.id));
       next.set(p.id,box);
-      const card={...item,pin,offscreen,box,glyph,title,detail,distanceLine,timeLine,flight,titleFont,dataFont,cx:box.x+glyph*.5+3,cy:box.y+box.h*.5};
+      const card={...item,pin,offscreen,box,glyph,title,detail,speedLine,distanceLine,timeLine,flight,titleFont,dataFont,cx:box.x+glyph*.5+3,cy:box.y+box.h*.5};
       cards.push(card);blocks.push(box);
       s.shown.push({id:p.id,x:item.pin.x,y:item.pin.y,viewX:card.cx,viewY:card.cy,box,distanceKm:distance,speed:p.speed||0,rank:p.rank,flightDistanceKm:flight.distanceKm,flightElapsedSeconds:flight.elapsedSeconds,offscreen,count:1});
     }
@@ -1687,7 +1695,7 @@
       }
     }
     for(const card of cards){
-      const {box,glyph,member,title,detail,distanceLine,timeLine,cx,cy}=card,p=member.pilot;
+      const {box,glyph,member,title,detail,speedLine,distanceLine,timeLine,cx,cy}=card,p=member.pilot;
       const mine=p.id===s.selfId,owned=mine||(s.ownerId!=null&&p.ownerId===s.ownerId);
       const color=mine?'#ffbc81':owned?'#c9b9ef':'#b0dfe4',left=meshIcons?box.x+glyph+3:box.x;
       c.save();c.fillStyle='#091420ef';c.strokeStyle=mine?'#a277528c':owned?'#9383ab8a':'#648c988c';c.lineWidth=.8;
@@ -1698,8 +1706,9 @@
       }
       label(c,title,box.x+glyph+7,box.y+9,color,card.titleFont);
       label(c,detail,box.x+glyph+7,box.y+22,'#b8c9d0',card.dataFont);
-      label(c,distanceLine,box.x+glyph+7,box.y+35,'#b8c9d0',card.dataFont);
-      label(c,timeLine,box.x+glyph+7,box.y+48,'#b8c9d0',card.dataFont);
+      label(c,speedLine,box.x+glyph+7,box.y+35,'#b8c9d0',card.dataFont);
+      label(c,distanceLine,box.x+glyph+7,box.y+48,'#b8c9d0',card.dataFont);
+      label(c,timeLine,box.x+glyph+7,box.y+61,'#b8c9d0',card.dataFont);
       c.restore();s.hits.push({id:p.id,x0:box.x,x1:box.x+box.w,y0:box.y,y1:box.y+box.h});
     }
   }
@@ -1717,12 +1726,14 @@
     const pilot=m.pilot,mine=pilot.id===s.selfId;
     const text=callSign(s,pilot)+(pilot.online===false?' · 离线':''),metrics=window.OrbitRules.flightLabels(pilot),flight=window.OrbitRules.flightMetrics(pilot);
     const lines=['航速 '+metrics.speed,'已航行 '+metrics.distance,'用时 '+metrics.duration];
-    c.font='600 11px system-ui';let textWidth=c.measureText(text).width;c.font='10px ui-monospace,monospace';for(const value of lines)textWidth=Math.max(textWidth,c.measureText(value).width);
-    const width=textWidth+16,x=clamp(m.x-width/2,3,s.w-width-3),y=clamp(m.y+m.size*.41+11,20,s.h-58);
-    c.fillStyle=mine?'#281c15ee':'#0b1924ed';c.fillRect(x,y-9,width,57);
-    c.fillStyle=mine?'#ffb781':'#cce2ed';c.fillRect(x,y-9,2,57);label(c,text,x+8,y,c.fillStyle,'600 11px system-ui');
-    lines.forEach((value,i)=>label(c,value,x+8,y+13*(i+1),'#b8c9d0','10px ui-monospace,monospace'));
-    s.hits.push({x0:x,x1:x+width,y0:y-9,y1:y+48,id:pilot.id},
+    const username=pilotUsername(s,pilot);
+    c.font='600 11px system-ui';let textWidth=c.measureText(text).width;c.font='10px system-ui';textWidth=Math.max(textWidth,c.measureText(username).width);c.font='10px ui-monospace,monospace';for(const value of lines)textWidth=Math.max(textWidth,c.measureText(value).width);
+    const width=textWidth+16,x=clamp(m.x-width/2,3,s.w-width-3),y=clamp(m.y+m.size*.41+11,20,s.h-71);
+    c.fillStyle=mine?'#281c15ee':'#0b1924ed';c.fillRect(x,y-9,width,70);
+    c.fillStyle=mine?'#ffb781':'#cce2ed';c.fillRect(x,y-9,2,70);label(c,text,x+8,y,c.fillStyle,'600 11px system-ui');
+    label(c,username,x+8,y+13,'#b8c9d0','10px system-ui');
+    lines.forEach((value,i)=>label(c,value,x+8,y+26+13*i,'#b8c9d0','10px ui-monospace,monospace'));
+    s.hits.push({x0:x,x1:x+width,y0:y-9,y1:y+61,id:pilot.id},
       {x0:m.x-m.size*.5,x1:m.x+m.size*.5,y0:m.y-m.size*.30,y1:m.y+m.size*.30,id:pilot.id});
     s.shown.unshift({id:pilot.id,x:m.x,y:m.y,viewX:m.x,viewY:m.y,speed:pilot.speed||0,rank:pilot.rank,distanceKm:m.distanceKm||0,flightDistanceKm:flight.distanceKm,flightElapsedSeconds:flight.elapsedSeconds,offscreen:false,count:1});
   }
@@ -1988,12 +1999,13 @@
       presets.hidden=!(deep||solarBody);
       const bodyPitch=s.expedition?.bodyPitch||0;
       const reconstructed=deep&&!!window.CelestialVolume?.get?.(target?.artKey||target?.name);
-      const diffuseDeep=deep&&['nebula','region','galaxy'].includes(target?.kind);
-      const deltaYaw=(s.yaw||0)-.35,deltaPitch=(s.pitch||0)-1.1;
+      const boundedDeep=deep&&isBoundedDeepTarget(s);
+      const base=boundedDeep?boundedRotationBase(s):{yaw:.35,pitch:1.1};
+      const deltaYaw=(s.yaw||0)-base.yaw,deltaPitch=(s.pitch||0)-base.pitch;
       const actualView=Math.abs(Math.cos(deltaPitch))<.15?'top':Math.abs(Math.cos(deltaYaw))<.15?'side':Math.cos(deltaYaw)<-.9&&Math.abs(deltaPitch)<.15?'back':Math.cos(deltaYaw)>.98&&Math.abs(deltaPitch)<.08?'front':'oblique';
       const view=reconstructed?actualView:deep?(s.pitch>1.25?'top':s.pitch<.35?'side':'oblique'):(bodyPitch>.8?'top':bodyPitch<.25?'side':'oblique');
       for(const el of presets.querySelectorAll('[data-view]')){
-        el.hidden=imageMode||(!reconstructed&&['front','back'].includes(el.dataset.view))||(diffuseDeep&&['top','side','back'].includes(el.dataset.view));
+        el.hidden=imageMode||(!reconstructed&&['front','back'].includes(el.dataset.view))||(boundedDeep&&['top','side','back'].includes(el.dataset.view));
         el.setAttribute('aria-pressed',String(el.dataset.view===view));
       }
       const energy=presets.querySelector('[data-galaxy-energy]');

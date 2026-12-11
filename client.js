@@ -46,8 +46,8 @@ const modal = $('utility-dialog'), systems = $('systems-dialog'), stage = $('spa
 const net = window.Fleet;
 let world = null, netStatus = 'connecting', sending = false;
 
-// Pilot profile: a display name and an avatar index, owned by the pilot rather than by any
-// one ship. Shared mode keeps it on the server; practice mode keeps it in this browser.
+// Identity belongs to the account, not to an individual ship. Shared mode keeps it on the
+// server; practice mode keeps it in this browser.
 const PROFILE_KEY = 'orbit-ink.profile.v1';
 let localProfile = null;
 try {
@@ -56,13 +56,20 @@ try {
 } catch {}
 const NAME_HEAD = ['星尘','极光','深空','晨曦','寂海','流火','寒霜','银辉','暗涌','苍穹','微光','远航','孤星','赤焰','青岚','白夜'];
 const NAME_TAIL = ['旅者','领航','漫游者','拓荒','观测者','信使','巡游','航行','探索','守望','先驱','远客'];
+const FLEET_NAMES = ['星河远征队','星尘舰队','极光舰队','深空漫游团','远航者舰队','苍穹探索队'];
 const pickFrom = list => list[Math.floor(Math.random() * list.length)];
 function randomUsername() { return pickFrom(NAME_HEAD) + pickFrom(NAME_TAIL) + ' ' + (10 + Math.floor(Math.random() * 90)); }
+function randomFleetName() { return pickFrom(FLEET_NAMES); }
+function defaultFleetName(username) {
+  let prefix='';
+  for(const character of Array.from(username||'星际旅者')){if(prefix.length+character.length>22)break;prefix+=character;}
+  return prefix+'舰队';
+}
 function randomAvatar() { return Math.floor(Math.random() * window.OrbitAvatars.count); }
 function myProfile() { return world ? (world.profiles?.[net.ownerId()] || null) : localProfile; }
 function profileOf(pilot) { return world ? (world.profiles?.[pilot.ownerId] || null) : localProfile; }
 async function commitProfile(profile) {
-  if (world) return net.setProfile(profile.username, profile.avatar);
+  if (world) return net.setProfile(profile);
   localProfile = profile;
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch {}
   return true;
@@ -163,6 +170,7 @@ $('change-view').onclick=()=>{
 $('open-menu').onclick=()=>openSystem('menu');
 $('open-fleet').onclick=()=>openSystem('fleet');
 $('open-instruments').onclick=()=>openSystem('instruments');
+$('open-profile-settings').onclick=openProfileSettings;
 $('systems-close').onclick=()=>systems.close();
 $('menu-content').querySelectorAll('[data-panel]').forEach(b=>b.onclick=()=>{
  const panel=b.dataset.panel;
@@ -318,8 +326,8 @@ function instrumentReadings(pilots){
   const owner=profileOf(n.pilot), shipName=n.name||n.pilot.ship?.name||'无名飞行器';
   const avatar=row.querySelector('.nearby-avatar'), mark=owner?owner.avatar:-1;
   if(row.mark!==mark){row.mark=mark;avatar.innerHTML=owner?window.OrbitAvatars.svg(owner.avatar):'';avatar.hidden=!owner;}
-  row.querySelector('strong').textContent=(owner?.username||shipName)+((n.pilot.ownerId||n.id)===ownerId()?' · 我的':'');
-  row.querySelector('small').textContent=(owner?shipName+' · ':'')+speedLabel(n.speed||0)+' · 第 '+(n.rank||'—')+' 名';
+  row.querySelector('strong').textContent=(owner?.fleetName||(owner?.username?owner.username+'舰队':shipName))+((n.pilot.ownerId||n.id)===ownerId()?' · 我的':'');
+  row.querySelector('small').textContent=owner?.username||'未设置用户名';
   row.querySelector('.nearby-range').textContent=shortDistance(n.distanceKm);
   if(list.children[i]!==row)list.insertBefore(row,list.children[i]||null);
  });
@@ -557,7 +565,6 @@ addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey)return;
  if(e.target?.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName||''))return;
  if(tour.active&&e.code==='Escape'){e.preventDefault();stopJourney();return;}
- if(e.code==='Escape'&&C.cameraInfo(stage)?.mode==='body'){e.preventDefault();C.cameraCommand(stage,'back');return;}
  if(document.body.classList.contains('celestial-inspection')&&!['Escape','KeyF'].includes(e.code))return;
  if(e.code==='KeyF'||(e.code==='Escape'&&document.body.classList.contains('ui-hidden'))){if(!e.repeat)setImmersive(!document.body.classList.contains('ui-hidden'));return;}
  if(e.code==='ArrowUp' && !e.repeat){e.preventDefault();mainAction();return;}
@@ -752,14 +759,15 @@ window.addEventListener('orbit-art-loaded',()=>renderGarage(true));
 // Onboarding: a brand-new pilot must set a profile and then design a first ship before the
 // game opens. An existing pilot who only lacks a profile gets the same dialog, skippable.
 const profileDialog=$('profile-dialog');
-let onboardingActive=false, onboardingShipCreated=false, pickedAvatar=0;
+let onboardingActive=false, onboardingShipCreated=false, profileSettingsMode=false, pickedAvatar=0;
 // A brand-new visitor must finish both steps. The server always seeds a default vessel to
 // carry the identity, so "has ships" cannot tell new from returning; identity creation can.
 const isNewVisitor=()=>world?net.fresh():practiceWasEmpty;
 function markPicked(){
   for(const b of $('profile-avatars').children)b.setAttribute('aria-checked',String(Number(b.dataset.avatar)===pickedAvatar));
   $('profile-preview-avatar').innerHTML=window.OrbitAvatars.svg(pickedAvatar);
-  $('profile-preview-name').textContent=$('profile-username').value.trim()||'（未命名）';
+  $('profile-preview-fleet').textContent=$('profile-fleet-name').value.trim()||'（未命名舰队）';
+  $('profile-preview-user').textContent=$('profile-username').value.trim()||'（未命名）';
 }
 function renderAvatarGrid(){
   const grid=$('profile-avatars');
@@ -776,15 +784,25 @@ function renderAvatarGrid(){
   markPicked();
 }
 function showProfileError(message){const el=$('profile-error');el.textContent=message;el.hidden=!message;}
-function openProfileDialog(required){
+function openProfileDialog(required,settings=false){
   const current=myProfile();
+  profileSettingsMode=settings;
+  $('profile-title').textContent=settings?'我的设置':'设置飞行员资料';
+  $('profile-save').textContent=settings?'保存设置':'完成';
+  $('profile-skip').textContent=settings?'取消':'跳过';
   $('profile-skip').hidden=required;
   $('profile-username').value=current?.username||randomUsername();
+  $('profile-fleet-name').value=current?.fleetName||defaultFleetName($('profile-username').value.trim());
   pickedAvatar=current?.avatar??randomAvatar();
   showProfileError('');
   renderAvatarGrid();
   if(!profileDialog.open)profileDialog.showModal();
-  $('profile-username').focus();
+  (settings?$('profile-fleet-name'):$('profile-username')).focus();
+}
+function openProfileSettings(){
+  onboardingActive=false;
+  if(systems.open)systems.close();
+  openProfileDialog(false,true);
 }
 function afterProfile(){
   if(onboardingActive)editShip(true);
@@ -800,15 +818,20 @@ function startOnboarding(){
 }
 profileDialog.addEventListener('cancel',e=>{if(onboardingActive)e.preventDefault();});
 $('profile-username').addEventListener('input',markPicked);
+$('profile-fleet-name').addEventListener('input',markPicked);
 $('profile-random-name').onclick=()=>{$('profile-username').value=randomUsername();markPicked();};
+$('profile-random-fleet').onclick=()=>{$('profile-fleet-name').value=randomFleetName();markPicked();};
 $('profile-save').onclick=async()=>{
   const username=$('profile-username').value.trim();
+  const fleetName=$('profile-fleet-name').value.trim();
+  if(!fleetName){showProfileError('请填写舰队名称，或点「随机」。');return;}
   if(!username){showProfileError('请填写用户名，或点「随机」。');return;}
-  if(!(await commitProfile({username,avatar:pickedAvatar}))){showProfileError('保存失败，请重试。');return;}
+  if(!(await commitProfile({fleetName,username,avatar:pickedAvatar}))){showProfileError('保存失败，请重试。');return;}
   profileDialog.close();afterProfile();
 };
 $('profile-skip').onclick=async()=>{
-  if(!(await commitProfile({username:randomUsername(),avatar:randomAvatar()}))){showProfileError('保存失败，请重试。');return;}
+  if(profileSettingsMode){profileDialog.close();return;}
+  if(!(await commitProfile({fleetName:randomFleetName(),username:randomUsername(),avatar:randomAvatar()}))){showProfileError('保存失败，请重试。');return;}
   profileDialog.close();afterProfile();
 };
 function editShip(creating=false) {

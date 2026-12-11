@@ -6,6 +6,51 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-11
+
+### Added
+
+- **Fleet identity is its own editable profile.** “我的设置” in the flight menu
+  edits the fleet name, username and avatar together; a missing fleet name falls
+  back to the username plus 舰队, and both the Node and Workers servers validate
+  it. Leaderboards, nearby-ship cards and canvas labels show the fleet name first
+  and the username underneath. The leaderboard adds 舰队排名 / 我的舰队 views and
+  ranks by cumulative distance, speed and flight time.
+- **Star close-ups render a continuous photosphere.** A star no longer pins its
+  flat reference image to the sphere. Multi-scale granulation, limb darkening and
+  a soft halo cover the whole globe, so the side and back views show the same
+  star instead of a pasted photograph.
+
+### Changed
+
+- **Every diffuse structure keeps its calibrated angle.** Nebulae, regions,
+  galaxies, clusters, black holes and quasars stay within ±10° of the calibrated
+  view for drag, arrow keys and view presets; stars, neutron stars, planets and
+  moons rotate freely. Drag distance is calibrated to the canvas width.
+- **A body detail view belongs to its object.** The wheel and +/− keys zoom only
+  the open body, Escape no longer exits, and the back button is the single exit;
+  opening another object requires a new search.
+- **Volume reconstruction is observation-registered and reproducible.** Licensed
+  observations take priority over generated art and are registered to the
+  inferred depth surface, a fixed seed makes repeat builds identical, and the
+  waiting state no longer swaps one model for another. Solar-system globes keep
+  their measured maps; moons with a resolved disc register the observed face and
+  infer the far side. Without WebGL the worker renders up to 224 px instead of
+  112.
+- **AI refinement starts on the drawing board and replaces the sketch itself.**
+  “AI 精绘” sits beside the assembly button in the footer, posts the current
+  sketch, and the finished hull replaces the hand-drawn original automatically.
+  “一键装配” refines and assembles in one click, waiting for an in-flight hull
+  instead of blocking; a failed generation keeps the sketch and the next click
+  assembles it. “改用手绘” switches back, editing strokes still detaches the old
+  look, and “恢复上次草图” restores it.
+
+### Verified
+
+- `npm run verify` passes, including the ten-degree boundary checks, catalog and
+  image provenance, 3D volumes, batch rendering, flight statistics and
+  integration.
+
 ## [1.12.1] - 2026-12-11
 
 ### Changed

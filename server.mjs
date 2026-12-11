@@ -17,7 +17,7 @@ const publicOrigin = process.env.ORBIT_PUBLIC_ORIGIN ? new URL(process.env.ORBIT
 const timeoutMs = 20000;
 const bodyLimit = 196608;
 const files = new Set(('index.html client.js rules.js logic.js deep-data.js cosmos.js deep-system.js deep-view.js expedition-map.js solar-map.js solar-bodies.js solar-geometry.js universe3d.js ship3d.js hull.js hangar.js icons.js avatars.js i18n.js style.css hangar.css ' +
-  'practice-fleet.js celestial-ui.js assets/celestial-media.json instruments.css fleet.js fleet.css network.js multiplayer.js multiplayer.css').split(' '));
+  'practice-fleet.js body-search.js celestial-ui.js celestial-art.js celestial-volume-cpu.js celestial-volume-generator.js celestial-volume-generator-worker.js celestial-volume-worker.js celestial-volume.js assets/celestial-volumes.json assets/celestial-art.json assets/celestial-media.json instruments.css fleet.js fleet.css network.js multiplayer.js multiplayer.css').split(' '));
 const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.jpg':'image/jpeg',
   '.jpeg':'image/jpeg', '.png':'image/png', '.webp':'image/webp', '.woff2':'font/woff2', '.ico':'image/x-icon','.avif':'image/avif','.glb':'model/gltf-binary','.gltf':'model/gltf+json','.bin':'application/octet-stream','.ktx2':'image/ktx2' };
@@ -92,7 +92,10 @@ function canonProfile(value) {
   const username = typeof value?.username === 'string' ? value.username.trim() : '';
   if (!username || username.length > 24 || /[\u0000-\u001f\u007f]/.test(username)) throw error(400,'用户名需为 1 至 24 字。');
   if (!Number.isInteger(value.avatar) || value.avatar < 0 || value.avatar > 99) throw error(400,'头像编号需为 0 至 99。');
-  return {username, avatar:value.avatar};
+  let fallback='';for(const character of Array.from(username)){if(fallback.length+character.length>22)break;fallback+=character;}
+  const fleetName = typeof value?.fleetName === 'string' && value.fleetName.trim() ? value.fleetName.trim() : fallback+'舰队';
+  if (fleetName.length > 24 || /[\u0000-\u001f\u007f]/.test(fleetName)) throw error(400,'舰队名称需为 1 至 24 字。');
+  return {fleetName, username, avatar:value.avatar};
 }
 function freshState(id, ship, bonusKmS=0) {
   const ctx = {tick:0};

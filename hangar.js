@@ -219,24 +219,19 @@
           <div class="hg-modebar">
             <div class="hg-modes" role="group" aria-label="工作视图">
               <button class="hg-mode-draw" type="button" aria-pressed="true">${icon('pencil')}画板</button>
-              <button class="hg-mode-ai" type="button" aria-pressed="false">${icon('star')}AI 精绘</button>
               <button class="hg-mode-3d" type="button" aria-pressed="false">${icon('cube')}3D 预览</button>
             </div>
             <span class="hg-aspect-tip">机头朝右 →</span>
           </div>
           <div class="hg-stage">
-            <div class="hg-board"><canvas tabindex="0" aria-label="飞船画板。方向键移动，空格落笔或收笔，按住 Shift 可大步移动。"></canvas><span class="hg-board-hint">落笔开始画自己的飞船</span></div>
+            <div class="hg-board"><canvas tabindex="0" aria-label="飞船画板。方向键移动，空格落笔或收笔，按住 Shift 可大步移动。"></canvas></div>
             <div class="hg-model-view" hidden><canvas tabindex="0" aria-label="立体预览。拖动或按方向键旋转，滚轮缩放，Home 复位。"></canvas><button class="hg-model-reset" type="button">复位</button></div>
-            <div class="hg-ai-view" hidden>
-              <div class="hg-example"><span class="hg-example-tag">示例</span>
-                <div class="hg-example-pair">
-                  <figure><img loading="lazy" src="assets/refinement-sketch.png" alt="青焰燕的手绘轮廓"><figcaption>手绘原稿</figcaption></figure>
-                  <figure><img loading="lazy" src="assets/refinement-example.png" alt="保留原稿轮廓与配色的青焰燕金属机身"><figcaption>AI 精绘</figcaption></figure>
-                </div>
-              </div>
-              <div class="hg-ai-comparison" hidden>
-                <button type="button" class="hg-use-drawing" aria-label="选择手绘原稿"><canvas class="hg-ai-sketch" aria-label="当前手稿"></canvas><span class="hg-choice-label">手绘原稿</span></button>
-                <button type="button" class="hg-use-art" aria-label="选择精绘外观" hidden><img class="hg-variant" alt="根据你的草图生成的飞船"><span class="hg-choice-label">精绘外观</span></button>
+            <div class="hg-stage-note" hidden>
+              <p class="hg-art-state" role="status"></p>
+              <small class="hg-provider" hidden></small>
+              <div class="hg-art-links">
+                <button type="button" class="hg-recover" hidden>恢复上次草图</button>
+                <button type="button" class="hg-toggle-look" hidden>改用手绘</button>
               </div>
             </div>
           </div>
@@ -244,10 +239,6 @@
             <div class="hg-palette" role="group" aria-label="画笔颜色"></div>
             <label class="hg-thickness">${icon('nib')}<select aria-label="画笔粗细"><option value="3">细笔</option><option value="6" selected>中笔</option><option value="12">粗笔</option></select></label>
             <div class="hg-tool-actions"><button class="hg-undo" type="button" title="撤销" aria-label="撤销">${icon('undo')}</button><button class="hg-clear" type="button" title="清空画板" aria-label="清空画板">${icon('trash')}</button></div>
-          </div>
-          <div class="hg-ai-controls" hidden>
-            <div class="hg-ai-copy"><p class="hg-art-state" role="status"></p><small class="hg-provider" hidden></small></div>
-            <div class="hg-ai-actions"><button type="button" class="hg-recover" hidden>恢复上次草图</button><button type="button" class="hg-go-draw">去画草图</button><button type="button" class="hg-generate" hidden>生成精绘</button></div>
           </div>
           <details class="hg-performance">
             <summary><span>${icon('speed')}飞行参数</span><span class="hg-summary-value"></span>${icon('chevron')}</summary>
@@ -268,7 +259,10 @@
           <label class="hg-field"><span>船名</span><input maxlength="24" autocomplete="off" spellcheck="false" placeholder="给你的飞船命名"></label>
           <output aria-live="polite"></output>
           ${creating ? '<button class="hg-store" type="submit" value="store">存入机库</button>' : ''}
-          <button class="hg-save" type="submit" value="${creating ? 'launch' : 'equip'}">${creating ? '装配并发射' : '装配飞船'} ${icon('arrow')}</button>
+          <div class="hg-footer-actions">
+            <button type="button" class="hg-generate" hidden>${icon('star')}<span class="hg-generate-label">AI 精绘</span></button>
+            <button class="hg-save" type="submit" value="${creating ? 'launch' : 'equip'}">${creating ? '一键装配并发射' : '一键装配'} ${icon('arrow')}</button>
+          </div>
         </footer>
       </form>`;
     document.body.appendChild(dialog);
@@ -281,19 +275,16 @@
     name.value = initial.name || defaultShip().name;
     name.addEventListener('input', () => { userNamed = true; output.textContent = ''; });
     const gen = query('.hg-generate');
+    const genLabel = query('.hg-generate-label');
     const save = query('.hg-save'), store = query('.hg-store');
+    const note = query('.hg-stage-note');
     const artState = query('.hg-art-state');
     const provider = query('.hg-provider');
-    const comparison = query('.hg-ai-comparison');
-    const sketch = query('.hg-ai-sketch');
-    const variant = query('.hg-variant');
-    const handChoice = query('.hg-use-drawing');
-    const artChoice = query('.hg-use-art');
-    const goDraw = query('.hg-go-draw');
+    const toggleLook = query('.hg-toggle-look');
     const resumeDraft = query('.hg-recover');
     const artCache = () => 'orbit-ink.artwork.v1.' + (window.Fleet?.id() || 'local');
     let capability = null, job = null, original = null, appearance = null, referenceSource = null;
-    let polling = 0, starting = false, closed = false, storedArt = null, artError = '';
+    let polling = 0, starting = false, closed = false, storedArt = null, artError = '', pendingAssemble = false;
     let mode = 'draw', modelViewer = null, lastMeshDraft = null, lastAppearance = null;
     let lastPredictionKey = '';
     const [departure, firstStop] = OrbitRules.waypoints;
@@ -335,16 +326,15 @@
       verdict.textContent=distance ? comparison+' · 起飞一小时后'+(distance>0?'领先 ':'落后 ')+Math.abs(distance).toLocaleString('zh-CN')+' km' : comparison+' · 一小时里程相同';
     }
     const modelCanvas = query('.hg-model-view canvas');
-    const modeButtons = {draw: query('.hg-mode-draw'), ai: query('.hg-mode-ai'), model: query('.hg-mode-3d')};
+    const modeButtons = {draw: query('.hg-mode-draw'), model: query('.hg-mode-3d')};
     function setMode(next) {
       if (modeButtons[next].disabled) return;
       mode = next;
       output.textContent = '';
       for (const [key, button] of Object.entries(modeButtons)) button.setAttribute('aria-pressed', String(key === mode));
       query('.hg-board').hidden = query('.hg-tools').hidden = mode !== 'draw';
-      query('.hg-ai-view').hidden = query('.hg-ai-controls').hidden = mode !== 'ai';
       query('.hg-model-view').hidden = mode !== 'model';
-      query('.hg-aspect-tip').textContent = mode === 'draw' ? '机头朝右 →' : mode === 'model' ? '拖动旋转' : '';
+      query('.hg-aspect-tip').textContent = mode === 'model' ? '拖动旋转' : '机头朝右 →';
       if (mode === 'model') {
         refreshModel();
         modelCanvas.focus({preventScroll:true});
@@ -361,7 +351,6 @@
     }
     for (const [key, button] of Object.entries(modeButtons)) button.onclick = () => setMode(key);
     query('.hg-model-reset').onclick = () => {modelViewer?.reset(); modelCanvas.focus({preventScroll:true});};
-    goDraw.onclick = () => {setMode('draw'); canvas.focus({preventScroll:true});};
     const sameDesign = (a,b) => isCustom(a) && isCustom(b) && JSON.stringify(a.strokes) === JSON.stringify(b.strokes);
     const hasVersion = () => referenceSource === draft;
     function stored() {
@@ -372,46 +361,40 @@
       storedArt = {job,ship:original};
       try { localStorage.setItem(artCache(),JSON.stringify(storedArt)); } catch {}
     }
+    // Refinement lives on the drawing board: the sketch is posted from here, and a finished
+    // hull replaces the board's original automatically so "一键装配" saves the refined one.
     function artControls() {
       const exact = hasVersion();
-      const ready = exact && job?.status === 'ready';
+      const ready = exact && job?.status === 'ready' && !!job.artUrl;
       const eligible = isCustom(draft) && geometry(draft).valid;
       const hasInk = isCustom(draft) && draft.strokes.length > 0;
       const busy = starting || job?.status === 'running';
       const failed = exact && job?.status === 'failed';
-      query('.hg-example').hidden = hasInk;
-      comparison.hidden = !hasInk;
-      comparison.classList.toggle('has-pair', ready);
-      handChoice.disabled = !ready;
-      if (ready) {
-        if (variant.getAttribute('src') !== job.artUrl) variant.src = job.artUrl;
-        handChoice.setAttribute('aria-pressed', String(!appearance));
-        artChoice.setAttribute('aria-pressed', String(!!appearance));
-      } else {
-        handChoice.removeAttribute('aria-pressed');
-        artChoice.removeAttribute('aria-pressed');
-      }
-      artChoice.hidden = !ready;
-      goDraw.hidden = eligible;
-      gen.hidden = !eligible;
-      gen.disabled = !capability?.enabled || busy;
-      gen.textContent = busy ? '精绘中…' : ready ? '重新精绘' : failed || artError ? '重试精绘' : '生成精绘';
+      const drawing = mode === 'draw';
+      gen.hidden = !hasInk;
+      gen.disabled = !eligible || !capability?.enabled || busy;
       gen.classList.toggle('is-busy', busy);
+      gen.setAttribute('aria-busy', String(busy));
+      genLabel.textContent = busy ? '精绘中…' : ready ? '重新精绘' : failed || artError ? '重试精绘' : 'AI 精绘';
       resumeDraft.hidden = !storedArt?.ship || (exact && storedArt.job?.id === job?.id) || starting;
+      toggleLook.hidden = !ready;
+      toggleLook.textContent = appearance ? '改用手绘' : '采用精绘';
       provider.hidden = !eligible || ready || busy || !capability?.enabled;
       provider.textContent = capability?.provider === 'codex' ? '使用本机 Codex 额度'
         : capability?.provider === 'flux' ? '由 Cloudflare Workers AI 提供，免费额度内不计费' : '使用服务端图像 API，可能产生费用';
       let message;
-      if (ready) message = '精绘完成。满意就点下方按钮装配，不满意可重新精绘。';
+      if (!hasInk) message = '落笔开始画自己的飞船';
       else if (starting) message = '正在提交草图…';
       else if (artError) message = artError;
-      else if (busy) message = exact ? '正在精绘，可先关闭设计台。' : '上一张草图正在精绘。';
-      else if (!eligible) message = hasInk ? '再画几笔，补全机身轮廓。' : '画出你的飞船，就能生成精绘。';
+      else if (busy) message = exact ? '正在精绘，完成后自动替换原稿。' : '上一张草图正在精绘。';
+      else if (ready) message = appearance ? '精绘外观已替换原稿，可直接装配。' : '当前使用手绘原稿。';
+      else if (job?.status === 'ready') message = '上次精绘对应旧笔迹，重新精绘可生成新外观。';
+      else if (!eligible) message = '再画几笔，补全机身轮廓。';
       else if (failed) message = job.message || '生成未完成，可重试。';
       else if (!capability?.enabled) message = capability?.notice || '正在连接精绘服务…';
       else message = '';
       if (artState.textContent !== message) artState.textContent = message;
-      artState.hidden = !message;
+      note.hidden = !drawing || (!message && provider.hidden);
     }
     async function api(suffix, data) {
       const res = await fetch('/api/fleet/art/'+suffix,{
@@ -426,6 +409,7 @@
       if (!next || (next.status === 'ready' && !artPattern.test(next.artUrl))) {
         artError = '成品暂时无法加载，请重试。';
         job = null;
+        pendingAssemble = false;
         if (!closed) render();
         return;
       }
@@ -433,9 +417,19 @@
       job = next;
       referenceSource = sameDesign(source, draft) ? draft : null;
       artError = '';
-      if (job.status === 'ready' && job.artUrl) appearance = {artId: job.artId, artUrl: job.artUrl};
+      if (job.status === 'ready' && job.artUrl && referenceSource) appearance = {artId: job.artId, artUrl: job.artUrl};
       rememberJob();
 
+      if (!closed && pendingAssemble) {
+        if (job.status === 'ready') {
+          pendingAssemble = false;
+          if (referenceSource) commit(false);
+          else output.textContent = '笔迹已改变，本次精绘未用于装配。';
+        } else if (job.status === 'failed') {
+          pendingAssemble = false;
+          output.textContent = '精绘未完成，未自动装配；再点「一键装配」可用手绘原稿。';
+        }
+      }
       if (!closed) render();
     }
     async function check() {
@@ -471,14 +465,9 @@
       loadJob(entry.ship, entry.job);
       if (job?.status === 'running') check();
     };
-    artChoice.onclick = () => {
-      if (hasVersion() && job?.status === 'ready') {
-        appearance = {artId:job.artId, artUrl:job.artUrl};
-        render();
-      }
-    };
-    handChoice.onclick = () => {
-      appearance = null;
+    toggleLook.onclick = () => {
+      if (!hasVersion() || job?.status !== 'ready') return;
+      appearance = appearance ? null : {artId:job.artId, artUrl:job.artUrl};
       render();
     };
     // Cloudflare mode refines in one request: render the sketch, post it with a prompt, and
@@ -682,13 +671,24 @@
       const scale = Math.min(rect.width / BOARD_W, rect.height / BOARD_H);
       return {scale, x:(rect.width - BOARD_W * scale) / 2, y:(rect.height - BOARD_H * scale) / 2};
     }
+    // A finished refinement that still matches the strokes is the working draft: the board
+    // shows the hull itself, and one touch of the board returns to hand-drawn editing.
+    function adoptedLook() {
+      if (!hasVersion() || job?.status !== 'ready' || !appearance) return null;
+      return polishedImage({type:'drawing', strokes:draft.strokes, artId:appearance.artId, artUrl:appearance.artUrl});
+    }
     function paintBoard() {
       const rect = sizeCanvas(canvas);
       if (!rect) return;
       const fit = boardFrame(rect);
       ctx.translate(fit.x, fit.y);
       ctx.scale(fit.scale, fit.scale);
-      if (draft.type === 'falcon') draw(ctx, draft, BOARD_W / 2, BOARD_H / 2, 355, -.07);
+      const look = adoptedLook();
+      if (look) {
+        const scale = Math.min(BOARD_W * .78 / look.naturalWidth, BOARD_H * .78 / look.naturalHeight);
+        const width = look.naturalWidth * scale, height = look.naturalHeight * scale;
+        ctx.drawImage(look, (BOARD_W - width) / 2, (BOARD_H - height) / 2, width, height);
+      } else if (draft.type === 'falcon') draw(ctx, draft, BOARD_W / 2, BOARD_H / 2, 355, -.07);
       else for (const stroke of draft.strokes) paintStroke(ctx, stroke);
       if (keyboardCursor) {
         ctx.beginPath();
@@ -697,13 +697,6 @@
         ctx.lineWidth = 1;
         ctx.stroke();
       }
-    }
-    function paintPreview() {
-      const rect = sizeCanvas(sketch);
-      if (!rect) return;
-      const box = geometry(draft).box;
-      const width = Math.min(rect.width * .8, rect.height * .72 * Math.max(.95, box.width / box.height));
-      draw(sketch.getContext('2d'), draft, rect.width / 2, rect.height / 2, width);
     }
     function redraw() {
       frame = 0;
@@ -715,13 +708,9 @@
       if (mode === 'model' && modeButtons.model.disabled) setMode('draw');
       query('.hg-undo').disabled = !undo.length;
       query('.hg-clear').disabled = isCustom(draft) && !draft.strokes.length;
-      query('.hg-board-hint').hidden = isCustom(draft) && draft.strokes.length > 0;
+      artControls();
       if (mode === 'draw') paintBoard();
       else if (mode === 'model') refreshModel();
-      else {
-        artControls();
-        if (!comparison.hidden) paintPreview();
-      }
     }
     function render() {
       if (!frame) frame = requestAnimationFrame(redraw);
@@ -841,25 +830,22 @@
     query('.hg-close').addEventListener('click', closeEditor);
     dialog.addEventListener('click', e => { if (e.target === dialog) closeEditor(); });
     dialog.addEventListener('cancel', e => { if (stillGated()) { e.preventDefault(); output.textContent = '先画出你的第一艘飞船。'; } });
-    query('form').addEventListener('submit', async e => {
-      e.preventDefault();
+    function validateForSave() {
       if (totalPoints > 12000 || draft.strokes.length > 500 || draft.strokes.some(stroke => stroke.points.length > 3000)) {
-        output.textContent = '机型超过共享画板容量，请减少笔画或清空后重画。'; return;
+        output.textContent = '机型超过共享画板容量，请减少笔画或清空后重画。'; return false;
       }
       if (isCustom(draft) && !geometry(draft).valid) {
         if (mode !== 'draw') setMode('draw');
         output.textContent = '请补全机身和机翼，再装配。';
-        canvas.focus(); return;
+        canvas.focus(); return false;
       }
-      if (!name.value.trim()) { output.textContent = '请先为这架飞行器命名。'; name.focus(); return; }
-      // A drawing can always be stored. Equipping still wants a finished refinement when the
-      // service works, but the hand-drawn choice and a failed refinement both stay available.
-      const storeOnly = e.submitter?.value === 'store';
-      const refinedReady = hasVersion() && job?.status === 'ready';
-      if (!storeOnly && capability?.enabled && !refinedReady && !artError) { output.textContent = '先完成精绘，再装配。'; return; }
+      if (!name.value.trim()) { output.textContent = '请先为这架飞行器命名。'; name.focus(); return false; }
+      return true;
+    }
+    async function commit(storeOnly) {
+      if (!validateForSave() || save.disabled) return;
       const result = { ...draft, name: name.value.trim(), ...(hasVersion() ? appearance : null) };
-      if (save.disabled) return;
-      const launch = creating && e.submitter?.value === 'launch';
+      const launch = creating && !storeOnly;
       save.disabled = true;
       if (store) store.disabled = true;
       try {
@@ -872,11 +858,41 @@
         save.disabled = false;
         if (store) store.disabled = false;
       }
+    }
+    // "一键装配" refines first when the service is available: one click posts the sketch,
+    // waits for the finished hull, adopts it, then saves. "AI 精绘" still refines without
+    // saving, and "存入机库" never refines.
+    function refinedReady() {
+      return !starting && hasVersion() && job?.status === 'ready' && !!job.artUrl;
+    }
+    async function assemble() {
+      if (!validateForSave()) return;
+      if (refinedReady()) return commit(false);
+      if ((starting || job?.status === 'running') && hasVersion()) {
+        pendingAssemble = true;
+        output.textContent = '精绘中，完成后自动装配…';
+        return;
+      }
+      // A failed generation keeps the sketch usable for the documented fallback.
+      if (hasVersion() && job?.status === 'failed') return commit(false);
+      if (capability === null) { output.textContent = '正在连接精绘服务，请稍候…'; return; }
+      if (capability.enabled && isCustom(draft) && geometry(draft).valid) {
+        pendingAssemble = true;
+        output.textContent = '正在精绘，完成后自动装配…';
+        const started = await submitArt();
+        if (!started) pendingAssemble = false;
+        return;
+      }
+      return commit(false);
+    }
+    query('form').addEventListener('submit', e => {
+      e.preventDefault();
+      if (e.submitter?.value === 'store') commit(true);
+      else assemble();
     });
     window.addEventListener('orbit-art-loaded',render);
     const resize = new ResizeObserver(render);
     resize.observe(canvas);
-    resize.observe(sketch);
     window.addEventListener('orbit-fleet-status', updateCapability);
     function cleanUp() {
       if (closed) return;

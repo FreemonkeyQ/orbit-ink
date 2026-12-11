@@ -409,8 +409,12 @@
   }
   function observationMode(s, r) {
     if (s.observationOverride === 'image' || s.observationOverride === 'structure') return s.observationOverride;
+    // When a volume is available, render its observation-registered 3D result;
+    // reserve the flat photo plate for objects that have no reconstruction.
+    if (window.CelestialVolume?.has?.(r.artKey || r.name)) return 'structure';
+    if (window.CelestialMedia?.get?.(r.name)?.kind === 'observation') return 'image';
     if (window.CelestialArt?.get?.(r.artKey || r.name)) return 'structure';
-    return window.CelestialMedia?.get?.(r.name) ? 'image' : 'structure';
+    return 'structure';
   }
   function reconstructed3D(ctx, s, b, r, m, cam) {
     const key = r.artKey || r.name, entry = window.CelestialVolume?.get?.(key);
@@ -424,15 +428,17 @@
       drawn = window.Universe3D?.drawFocused?.(ctx, s, r, scene);
       s.solidBackend = drawn || null;
     }
-    if(drawn&&s.galaxyLens){
+    const ready=entry.representation!=='volume'||!!window.CelestialVolume?.info?.(key)?.ready;
+    if(drawn&&ready&&s.galaxyLens){
       const distance=m.data.sunRadiusLy||26000,diameter=m.data.diameterLy||100000;
       const sun=window.CelestialVolume.project(key,s,scene,[distance/(diameter/2),0,0]);
       if(sun){glow(ctx,sun.x,sun.y,4,'#ffcf87');text(ctx,s,scene,'太阳系 · 约26k ly（位置示意）',sun.x+7,sun.y+7,'#ffe1a9');}
       const center=window.CelestialVolume.project(key,s,scene,[0,0,0]);
       if(center)text(ctx,s,scene,'银心 · 人马座 A*',center.x+10,center.y-15,'#ffe1a9');
-    }else if(drawn)drawMembers(ctx,s,b,m,cam);
+    }else if(drawn&&ready)drawMembers(ctx,s,b,m,cam);
     ctx.restore();
     if (!drawn) return false;
+    if (!ready) return true;
     caption(ctx, s, b, entry.representation === 'volume' ? '三维体积重建 · 深度、厚度与缺测结构为艺术推断' : '三维实体重建 · 真实网格与球面 · 非实测形貌', b.y + b.h - 48);
     caption(ctx, s, b, s.galaxyLens ? s.galaxyHighEnergy ? '费米气泡 · γ射线伪彩色示意，肉眼不可见' : '银河恒星盘 · 观测约束下重建，非外部实拍' : '拖动查看侧面与背面 · 滚轮缩放 · 成员位置为示意', b.y + b.h - 27);
     return true;

@@ -1,6 +1,16 @@
 (() => {
   'use strict';
   const clamp = (value, low, high) => value < low ? low : value > high ? high : value;
+  let random = Math.random;
+  function stableRandom(name, mode, pixels) {
+    let seed = 2166136261;
+    const key = name + '/' + mode;
+    for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619);
+    const stride = Math.max(4, Math.floor(pixels.length / 512));
+    for (let i = 0; i < pixels.length; i += stride) seed = Math.imul(seed ^ pixels[i], 16777619);
+    let state = seed >>> 0 || 1;
+    return () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+  }
 
   function boxBlur(source, width, height, radius) {
     const horizontal = new Float32Array(width * height), output = new Float32Array(width * height);
@@ -60,13 +70,13 @@
     }
     function gaussian() {
       let a = 0, b = 0;
-      while (!a) a = Math.random();
-      while (!b) b = Math.random();
+      while (!a) a = random();
+      while (!b) b = random();
       return Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * b);
     }
     function sample() {
       if (total <= 0) return -1;
-      const pick = Math.random() * total;
+      const pick = random() * total;
       let low = 0, high = cumulative.length - 1;
       while (low < high) {
         const middle = (low + high) >> 1;
@@ -75,30 +85,30 @@
       return low;
     }
     function depth(u, v, radius) {
-      if (mode === 'galaxy') return Math.random() < .72 ? -.10 * v * by + .045 * Math.sin(u * 2.5 + .8) + gaussian() * .04 * (1 - .3 * radius) : gaussian() * .30 * Math.sqrt(Math.max(0, 1 - .5 * radius * radius));
+      if (mode === 'galaxy') return random() < .72 ? -.10 * v * by + .045 * Math.sin(u * 2.5 + .8) + gaussian() * .04 * (1 - .3 * radius) : gaussian() * .30 * Math.sqrt(Math.max(0, 1 - .5 * radius * radius));
       if (mode === 'nebula') return gaussian() * bz * .32;
       if (mode === 'cluster') return gaussian() * bz * .30;
       if (mode === 'region') return gaussian() * bz * .34;
-      if (mode === 'compact') return (Math.random() - .5) * bz * .16;
-      if (mode === 'belt') return (Math.random() - .5) * bz * .22;
+      if (mode === 'compact') return (random() - .5) * bz * .16;
+      if (mode === 'belt') return (random() - .5) * bz * .22;
       return gaussian() * bz * .10;
     }
     const stars = [];
     for (let attempt = 0; stars.length < target && attempt < target * 2; attempt++) {
       let i = sample();
-      if (i < 0) { const u = Math.random() * 2 - 1, v = Math.random() * 2 - 1, z = depth(u, v, Math.min(1.15, Math.hypot(u, v))); if (Math.abs(z) > bz * .98) continue; stars.push([u * bx, v * by, z, tint?.[0] || .8, tint?.[1] || .85, tint?.[2] || 1, .003 + .006 * Math.pow(Math.random(), 3)]); continue; }
+      if (i < 0) { const u = random() * 2 - 1, v = random() * 2 - 1, z = depth(u, v, Math.min(1.15, Math.hypot(u, v))); if (Math.abs(z) > bz * .98) continue; stars.push([u * bx, v * by, z, tint?.[0] || .8, tint?.[1] || .85, tint?.[2] || 1, .003 + .006 * Math.pow(random(), 3)]); continue; }
       for (let tries = 0; tries < 4 && luminance[i] < .012; tries++) i = sample();
       const px = i % width, py = (i / width) | 0, pixel = i * 4;
       const u = (px / (width - 1) - .5) * 2, v = -(py / (height - 1) - .5) * 2;
       const light = luminance[i], radius = Math.min(1.15, Math.hypot(u, v)), z = depth(u, v, radius);
       if (Math.abs(z) > bz * .98) continue;
-      const mix = tint ? .55 : 0, source = [data[pixel] / 255, data[pixel + 1] / 255, data[pixel + 2] / 255], warm = .8 + .2 * Math.random();
+      const mix = tint ? .55 : 0, source = [data[pixel] / 255, data[pixel + 1] / 255, data[pixel + 2] / 255], warm = .8 + .2 * random();
       stars.push([
         u * bx, v * by, z,
         Math.min(1, (source[0] * (1 - mix) + (tint?.[0] || 0) * mix) * (1.05 + .45 * light)) * warm,
         Math.min(1, (source[1] * (1 - mix) + (tint?.[1] || 0) * mix) * (.95 + .35 * light)) * warm,
         Math.min(1, (source[2] * (1 - mix) + (tint?.[2] || 0) * mix) * (.9 + .25 * light)) * warm,
-        (.0025 + .006 * Math.pow(Math.random(), 3.2)) * (.75 + 1.4 * light)
+        (.0025 + .006 * Math.pow(random(), 3.2)) * (.75 + 1.4 * light)
       ]);
     }
     return stars;
@@ -210,12 +220,12 @@
     }
     function gaussian() {
       let a = 0, b = 0;
-      while (!a) a = Math.random();
-      while (!b) b = Math.random();
+      while (!a) a = random();
+      while (!b) b = random();
       return Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * b);
     }
     function sample() {
-      const target = Math.random() * total;
+      const target = random() * total;
       let low = 0, high = cumulative.length - 1;
       while (low < high) {
         const middle = (low + high) >> 1;
@@ -230,17 +240,17 @@
       const px = i % width, py = (i / width) | 0, pixel = i * 4;
       const u = (px / (width - 1) - .5) * 2, v = -(py / (height - 1) - .5) * 2;
       const light = luminance[i], radius = Math.min(1.15, Math.hypot(u, v));
-      const z = Math.random() < .65
+      const z = random() < .65
         ? gaussian() * .025 * (1 - .3 * radius) + .02 * Math.sin(u * 3.1)
         : gaussian() * .30 * Math.sqrt(Math.max(0, 1 - .5 * radius * radius));
       if (Math.abs(z) > bz * .98) continue;
-      const warm = .8 + .2 * Math.random();
+      const warm = .8 + .2 * random();
       stars.push([
         u * bx, v * by, z,
         Math.min(1, data[pixel] / 255 * (1.05 + .45 * light)) * warm,
         Math.min(1, data[pixel + 1] / 255 * (.95 + .35 * light)) * warm,
         Math.min(1, data[pixel + 2] / 255 * (.9 + .25 * light)) * warm,
-        (.0025 + .006 * Math.pow(Math.random(), 3.2)) * (.75 + 1.4 * light)
+        (.0025 + .006 * Math.pow(random(), 3.2)) * (.75 + 1.4 * light)
       ]);
     }
     return {data: volume, grid: [N, N, N], bounds, byteLength: volume.byteLength, stars, split: true};
@@ -533,12 +543,12 @@
     }
     function gaussian() {
       let a = 0, b = 0;
-      while (!a) a = Math.random();
-      while (!b) b = Math.random();
+      while (!a) a = random();
+      while (!b) b = random();
       return Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * b);
     }
     function sample() {
-      const target = Math.random() * total;
+      const target = random() * total;
       let low = 0, high = cumulative.length - 1;
       while (low < high) {
         const middle = (low + high) >> 1;
@@ -554,16 +564,16 @@
       const u = (px / (width - 1) - .5) * 2, v = (py / (height - 1) - .5) * 2;
       const light = luminance[i], radius = Math.min(1.15, Math.hypot(u, v));
       let z;
-      if (Math.random() < .42) z = -.10 * v * scaleY + .045 * Math.sin(u * 2.5 + .8) * (1 - .4 * radius) + gaussian() * .03 * (1 - .3 * radius);
+      if (random() < .42) z = -.10 * v * scaleY + .045 * Math.sin(u * 2.5 + .8) * (1 - .4 * radius) + gaussian() * .03 * (1 - .3 * radius);
       else z = gaussian() * .30 * Math.sqrt(Math.max(0, 1 - .55 * radius * radius)) + .025 * Math.sin(u * 1.9 + 1.1);
       if (Math.abs(z) > box * .98) continue;
-      const warm = .8 + .2 * Math.random();
+      const warm = .8 + .2 * random();
       stars.push([
         u * scaleX, -v * scaleY, z,
         Math.min(1, data[pixel] / 255 * (1.05 + .45 * light)) * warm,
         Math.min(1, data[pixel + 1] / 255 * (.95 + .35 * light)) * warm,
         Math.min(1, data[pixel + 2] / 255 * (.9 + .25 * light)) * warm,
-        (.0025 + .006 * Math.pow(Math.random(), 3.2)) * (.75 + 1.4 * light)
+        (.0025 + .006 * Math.pow(random(), 3.2)) * (.75 + 1.4 * light)
       ]);
     }
     return {data: volume, grid: [N, N, N], bounds, byteLength: volume.byteLength, stars, split: true};
@@ -574,6 +584,7 @@
     try {
       const N = resolution || 192;
       const pixels = new Uint8ClampedArray(data);
+      random = stableRandom(name, mode || kind || shape, pixels);
       const result = mode === 'centaurus'
         ? buildCentaurus(pixels, width, height, N)
         : mode === 'andromeda'

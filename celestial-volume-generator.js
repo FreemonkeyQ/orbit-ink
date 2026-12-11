@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   if (typeof Worker !== 'function') return;
-  const workerUrl = new URL('celestial-volume-generator-worker.js?v=37', document.currentScript?.src || document.baseURI).href;
+  const workerUrl = new URL('celestial-volume-generator-worker.js?v=38', document.currentScript?.src || document.baseURI).href;
   // Large cubes are memory-heavy: keep desktop work serial and use a lower
   // voxel count on phones so the renderer does not stall or exhaust the GPU.
   const mobile = matchMedia('(max-width: 760px)').matches || (navigator.deviceMemory || 8) <= 4;
@@ -10,10 +10,17 @@
   let observations;
 
   function observationFor(name) {
-    if (!observations) observations = fetch('assets/reconstructions-v1/catalog.json')
-      .then(response => response.ok ? response.json() : null)
-      .then(data => new Map((data?.objects || []).map(object => [object.key, object.reference]).filter(([, path]) => !!path)))
-      .catch(() => new Map());
+    if (!observations) observations = Promise.all([
+      fetch('assets/reconstructions-v1/catalog.json').then(response => response.ok ? response.json() : null).catch(() => null),
+      fetch('assets/celestial-media.json').then(response => response.ok ? response.json() : null).catch(() => null)
+    ]).then(([catalog, media]) => {
+      const sources = new Map();
+      for (const object of catalog?.objects || []) if (object.reference) sources.set(object.key, object.reference);
+      // A catalog photograph is used only when explicitly licensed and classified
+      // as a scientific observation; generated art remains an inference source.
+      for (const [key, item] of Object.entries(media || {})) if (item.kind === 'observation' && item.path && !sources.has(key)) sources.set(key, item.path);
+      return sources;
+    }).catch(() => new Map());
     return observations.then(sources => sources.get(name) || null);
   }
   let active = 0, nextId = 1;
@@ -26,7 +33,7 @@
       if (!job) return pump();
       if (result.error) job.reject(Error(result.error));
       else {
-        const value = {data: new Uint8Array(result.data), grid: result.grid, bounds: result.bounds, byteLength: result.byteLength, stars: result.stars, split: !!result.split, referenceRect: job.referenceRect, referenceSource: job.source, geometryOrigin: job.observation ? 'observation-constrained-inference' : 'ai-reference-inference'};
+        const value = {data: new Uint8Array(result.data), grid: result.grid, bounds: result.bounds, byteLength: result.byteLength, stars: result.stars, split: !!result.split, referenceRect: job.referenceRect, referenceSource: job.source, referenceTexture: job.observation ? job.referenceTexture : null, observation: job.observation, geometryOrigin: job.observation ? 'observation-constrained-inference' : 'ai-reference-inference'};
         job.resolve(value);
         cache.delete(job.entry.name); cache.set(job.entry.name, value);
         while (cache.size > 2) cache.delete(cache.keys().next().value);
@@ -89,11 +96,14 @@
     minX = Math.max(0, minX - marginX); maxX = Math.min(width - 1, maxX + marginX);
     minY = Math.max(0, minY - marginY); maxY = Math.min(height - 1, maxY + marginY);
     const cropWidth = maxX - minX + 1, cropHeight = maxY - minY + 1;
-    const crop = context.getImageData(minX, minY, cropWidth, cropHeight);
+    const crop = context.getImageData(minX, minY, cropWidth, cropHeight), referenceTexture = document.createElement('canvas');
+    referenceTexture.width = cropWidth; referenceTexture.height = cropHeight;
+    referenceTexture.getContext('2d').putImageData(crop, 0, 0);
     return {
-      width: cropWidth, height: cropHeight, pixels: crop.data,
+      width: cropWidth, height: cropHeight, pixels: crop.data, referenceTexture,
       bounds: [1, cropHeight / cropWidth, entry.bounds?.[2] ?? (entry.kind === 'galaxy' ? .38 : .68)],
-      referenceRect: [minX / width, 1 - (minY + cropHeight) / height, cropWidth / width, cropHeight / height]
+      // The texture canvas contains this crop only, so its local UV range is 0…1.
+      referenceRect: [0, 0, 1, 1]
     };
   }
 
@@ -104,8 +114,8 @@
     if (pending.has(entry.name)) return pending.get(entry.name);
     const promise = observationFor(entry.name).then(path => ({path, source: path || entry.source}))
       .then(({path, source}) => pixelsFor(entry, source).then(image => ({...image, path, source})))
-      .then(({width, height, pixels, bounds, referenceRect, path, source}) => new Promise((resolve, reject) => {
-      const job = {id: nextId++, entry, width, height, pixels, bounds, referenceRect, resolution, resolve, reject, observation: !!path, source};
+      .then(({width, height, pixels, referenceTexture, bounds, referenceRect, path, source}) => new Promise((resolve, reject) => {
+      const job = {id: nextId++, entry, width, height, pixels, referenceTexture, bounds, referenceRect, resolution, resolve, reject, observation: !!path, source};
       queue.push(job);
       pump();
     }));

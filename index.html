@@ -87,6 +87,7 @@
  <div class="dialog-header"><h2 id="system-heading">飞行菜单</h2><button class="icon-btn" id="systems-close" aria-label="关闭"><i data-i="close"></i></button></div>
  <div id="menu-content" class="cockpit-menu">
   <button id="open-fleet"><i data-i="rank"></i>舰队排名</button>
+  <button id="open-profile-settings"><i data-i="pencil"></i>我的设置</button>
   <button data-panel="instruments"><i data-i="speed"></i>飞行仪表</button><button data-panel="atlas"><i data-i="orbit"></i>星际图鉴</button>
   <button data-panel="log"><i data-i="history"></i>航行记录</button><button id="help"><i data-i="book"></i>飞行指南</button>
   <button id="change-view" hidden><i data-i="orbit"></i><span>切换至 3D 环绕</span></button><button id="sound"><i data-i="mute"></i><span>开启音效</span></button><button id="change-lang"><span id="lang-label">English</span></button><button id="immersive"><i data-i="expand"></i><span>隐藏界面</span></button>
@@ -156,9 +157,12 @@
  </div>
 </dialog>
 <dialog id="profile-dialog" class="utility-dialog profile-dialog" aria-labelledby="profile-title">
- <div class="dialog-header"><div><span class="mission-tag">PILOT</span><h2 id="profile-title">设置飞行员资料</h2></div></div>
+ <div class="dialog-header"><div><span class="mission-tag">MY PROFILE</span><h2 id="profile-title">设置飞行员资料</h2></div></div>
  <div class="profile-body">
-  <div class="profile-preview"><span id="profile-preview-avatar" class="profile-preview-avatar"></span><div><strong id="profile-preview-name"></strong><small>其他飞行员看到的身份</small></div></div>
+  <div class="profile-preview"><span id="profile-preview-avatar" class="profile-preview-avatar"></span><div><strong id="profile-preview-fleet"></strong><small id="profile-preview-user"></small></div></div>
+  <label class="profile-field"><span>舰队名称</span>
+   <span class="profile-input-row"><input id="profile-fleet-name" maxlength="24" autocomplete="off" placeholder="1 至 24 字"><button type="button" id="profile-random-fleet" class="outline-btn">随机</button></span>
+  </label>
   <label class="profile-field"><span>用户名</span>
    <span class="profile-input-row"><input id="profile-username" maxlength="24" autocomplete="off" placeholder="1 至 24 字"><button type="button" id="profile-random-name" class="outline-btn">随机</button></span>
   </label>
@@ -175,5 +179,5 @@
 <dialog id="utility-dialog" class="utility-dialog" aria-labelledby="dlg-title"><div class="dialog-header"><div><span id="dlg-en" class="mission-tag"></span><h2 id="dlg-title"></h2></div><button id="dlg-close" class="icon-btn" aria-label="关闭"><i data-i="close"></i></button></div><div id="dlg-body"></div></dialog>
 <dialog id="celestial-image-dialog" class="celestial-image-dialog" aria-labelledby="celestial-image-title"><header><h2 id="celestial-image-title">观测影像</h2><button type="button" data-close aria-label="关闭影像" autofocus>关闭</button></header><figure><img alt=""><figcaption></figcaption></figure></dialog>
 <div class="sr" id="announce" role="status"></div>
-<script src="icons.js"></script><script src="rules.js"></script><script src="celestial-art.js"></script><script src="celestial-volume-cpu.js"></script><script src="celestial-volume-generator.js?v=37"></script><script src="celestial-volume.js?v=35"></script><script src="ship3d.js"></script><script src="hull.js"></script><script src="hangar.js"></script><script src="universe3d.js"></script><script src="solar-geometry.js"></script><script src="solar-bodies.js"></script><script src="solar-map.js"></script><script src="deep-data.js"></script><script src="cosmos.js?v=diffuse-angle-10deg"></script><script src="deep-system.js"></script><script src="deep-view.js"></script><script src="expedition-map.js"></script><script src="fleet.js"></script><script src="practice-fleet.js"></script><script src="avatars.js"></script><script src="i18n.js"></script><script src="celestial-ui.js"></script><script src="client.js"></script><script src="body-search.js"></script>
+<script src="icons.js"></script><script src="rules.js"></script><script src="celestial-art.js"></script><script src="celestial-volume-cpu.js"></script><script src="celestial-volume-generator.js?v=38"></script><script src="celestial-volume.js?v=38-observation-registered"></script><script src="ship3d.js"></script><script src="hull.js"></script><script src="hangar.js"></script><script src="universe3d.js?v=observed-sphere-map-v10"></script><script src="solar-geometry.js"></script><script src="solar-bodies.js?v=observed-disk-hybrid-v5"></script><script src="solar-map.js"></script><script src="deep-data.js"></script><script src="cosmos.js?v=spheres-free-rotation"></script><script src="deep-system.js"></script><script src="deep-view.js?v=observation-registered-priority"></script><script src="expedition-map.js"></script><script src="fleet.js"></script><script src="practice-fleet.js"></script><script src="avatars.js"></script><script src="i18n.js"></script><script src="celestial-ui.js"></script><script src="client.js?v=detail-sticky-zoom"></script><script src="body-search.js"></script>
 </body></html>
