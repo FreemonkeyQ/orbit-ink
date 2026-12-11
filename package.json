@@ -1,6 +1,6 @@
 {
   "name": "orbit-ink",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "private": true,
   "description": "Orbit Ink / Star Manuscript — draw a spaceship and fly it from the Sun to the Virgo Cluster in a shared airspace. Zero dependencies.",
   "license": "MIT",

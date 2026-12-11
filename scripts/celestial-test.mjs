@@ -24,14 +24,15 @@ sandbox.window=sandbox;sandbox.matchMedia=()=>({matches:false});sandbox.OrbitRul
 vm.createContext(sandbox);
 for(const name of ['deep-data.js','cosmos.js','deep-system.js','deep-view.js','solar-bodies.js'])vm.runInContext(read(name),sandbox,{filename:name});
 const route=sandbox.Cosmos.route,data=sandbox.DeepData;
+const diffuseTurnLimit=10*Math.PI/180;
 for(const kind of ['nebula','region','galaxy']){
   const view={mode:'body',deepObject:{name:'rotation fixture',kind},yaw:.35,pitch:1.1};
   sandbox.Cosmos.rotateDeep(view,10000,10000);
-  assert.ok(Math.abs(view.yaw-(.35+.24))<1e-12,kind+' yaw stays within its small rotation range');
-  assert.ok(Math.abs(view.pitch-(1.1-.24))<1e-12,kind+' pitch stays within its small rotation range');
+  assert.ok(Math.abs(view.yaw-(.35+diffuseTurnLimit))<1e-12,kind+' yaw stays within its small rotation range');
+  assert.ok(Math.abs(view.pitch-(1.1-diffuseTurnLimit))<1e-12,kind+' pitch stays within its small rotation range');
   sandbox.Cosmos.rotateDeep(view,-10000,-10000);
-  assert.ok(Math.abs(view.yaw-(.35-.24))<1e-12,kind+' opposite yaw stays bounded');
-  assert.ok(Math.abs(view.pitch-(1.1+.24))<1e-12,kind+' opposite pitch stays bounded');
+  assert.ok(Math.abs(view.yaw-(.35-diffuseTurnLimit))<1e-12,kind+' opposite yaw stays bounded');
+  assert.ok(Math.abs(view.pitch-(1.1+diffuseTurnLimit))<1e-12,kind+' opposite pitch stays bounded');
 }
 const planetView={mode:'body',deepObject:{name:'rotation fixture',kind:'planet'},yaw:.35,pitch:1.1};
 sandbox.Cosmos.rotateDeep(planetView,10000,10000);

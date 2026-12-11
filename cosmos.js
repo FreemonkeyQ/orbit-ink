@@ -957,14 +957,14 @@
   function rememberBody(s){const stack=s.bodyStack||=[];if(stack.length>=12)stack.shift();stack.push(snapshotCamera(s));}
   function deepTarget(s){return s.deepObject || route[s.body];}
   function isDeepScene(s){return s.mode==='body'&&(s.deepObject||window.CelestialVolume?.get?.(deepTarget(s)?.artKey||deepTarget(s)?.name)||window.DeepSystem?.has(deepTarget(s)?.name)||window.DeepView?.has(deepTarget(s)?.name));}
-  const nebulaTurnLimit=.24;
+  const diffuseTurnLimit=10*Math.PI/180;
   function isDiffuseDeepTarget(s){return isDeepScene(s)&&['nebula','region','galaxy'].includes(String(deepTarget(s)?.kind||'').toLowerCase());}
   function nebulaRotationBase(s){return window.DeepSystem?.has(deepTarget(s)?.name)?{yaw:.28,pitch:1.22}:{yaw:.35,pitch:1.1};}
   function rotateDeep(s,dx,dy){
     if(isDiffuseDeepTarget(s)){
       const base=nebulaRotationBase(s);
-      s.yaw=clamp(s.yaw+dx*.006,base.yaw-nebulaTurnLimit,base.yaw+nebulaTurnLimit);
-      s.pitch=clamp(s.pitch-dy*.006,base.pitch-nebulaTurnLimit,base.pitch+nebulaTurnLimit);
+      s.yaw=clamp(s.yaw+dx*.006,base.yaw-diffuseTurnLimit,base.yaw+diffuseTurnLimit);
+      s.pitch=clamp(s.pitch-dy*.006,base.pitch-diffuseTurnLimit,base.pitch+diffuseTurnLimit);
       return;
     }
     const deep=isDeepScene(s);
@@ -1272,8 +1272,8 @@
         e.preventDefault();e.stopPropagation();
         if(isDiffuseDeepTarget(s)){
           const base=nebulaRotationBase(s);
-          s.yaw=clamp(s.yaw+(e.key==='ArrowLeft'?.08:e.key==='ArrowRight'?-.08:0),base.yaw-nebulaTurnLimit,base.yaw+nebulaTurnLimit);
-          s.pitch=clamp(s.pitch+(e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0),base.pitch-nebulaTurnLimit,base.pitch+nebulaTurnLimit);
+          s.yaw=clamp(s.yaw+(e.key==='ArrowLeft'?.08:e.key==='ArrowRight'?-.08:0),base.yaw-diffuseTurnLimit,base.yaw+diffuseTurnLimit);
+          s.pitch=clamp(s.pitch+(e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0),base.pitch-diffuseTurnLimit,base.pitch+diffuseTurnLimit);
         }else{
           s.yaw+=e.key==='ArrowLeft'?-.08:e.key==='ArrowRight'?.08:0;
           s.pitch=clamp(s.pitch+(e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0),-Math.PI,Math.PI);
